@@ -222,7 +222,7 @@ local mainLines = {
 	"mc = MainCmd", "c1 = CmdMn1", "c2 = CmdMn2", "uc = Ucmd",
 }
 
--- ====================== URL COMMANDS (Shashlik style) ======================
+-- ====================== URL COMMANDS ======================
 
 local url1, url2 = {}, {}
 
@@ -244,8 +244,41 @@ url1.hchat = function()
 	return loadRemote("https://raw.githubusercontent.com/gitBrrrt/Herobrine-FE-Chat-Universal/refs/heads/main/Herobrine-FE-Chat-Universal", "hchat")
 end
 
+url1.esp = function()
+    return loadRemote(""https://pastebin.com/raw/i65tRPsS", "esp")
+end
+
+url1.inv = function()
+    return loadRemote("https://rawscripts.net/raw/Universal-Script-Invisible-script-20557", "inv")
+end
+
 url1.xbp = function()
     return loadRemote("https://raw.githubusercontent.com/gitBrrrt/Full-Xero-Bring/refs/heads/main/Full%20Xero%20Bring%20Part", "xbp")
+end
+
+---- URL 2 CMD ----
+url2.tpl = function()
+    return loadRemote("https://pastebin.com/raw/PBhyWd4S", "tpl")
+end
+
+url2.inTel = function()
+    return loadRemote("https://raw.githubusercontent.com/SAZXHUB/Control-update/main/README.md", "inTel")
+end
+
+url2.jk6 = function()
+    return loadRemote("https://pastefy.app/wa3v2Vgm/raw", "jk6")
+end
+
+url2.jk15 = function()
+    return loadRemote("https://pastefy.app/YZoglOyJ/raw", "jk15")
+end
+
+url2.dex = function()
+    return loadRemote("https://raw.githubusercontent.com/infyiff/backup/refs/heads/main/dexplusplus.lua", "dex")
+end
+
+url2.fg = function()
+    return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/FlingGui", "fg")
 end
 
 url1.fly1 = function() openFly() end
