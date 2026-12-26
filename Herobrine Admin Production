@@ -15,7 +15,7 @@ local FIELD_Y, CLEAR_DELAY = 0.42, 2
 local settings_ = { prefix = ";", autoClear = true, keepStats = false }
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-while playerGui:FindFirstChild("HA") do playerGui.HA:Destroy() end
+while playerGui:FindFirstChild("HAP") do playerGui.HA:Destroy() end
 
 local function make(class, props, parent)
 	local obj = Instance.new(class)
@@ -25,7 +25,7 @@ local function make(class, props, parent)
 end
 
 local gui = make("ScreenGui", {
-	Name = "HA", ResetOnSpawn = false, IgnoreGuiInset = true,
+	Name = "HAP", ResetOnSpawn = false, IgnoreGuiInset = true,
 	DisplayOrder = 100, AutoLocalize = false,
 }, playerGui)
 while gui.AbsoluteSize.X == 0 do task.wait() end
