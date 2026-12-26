@@ -3,6 +3,8 @@ local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Lighting = game:GetService("Lighting")
+local TextChatService = game:GetService("TextChatService")
+local Stats = game:GetService("Stats")
 local TeleportService = game:GetService("TeleportService")
 
 local BLACK, WHITE = Color3.new(0, 0, 0), Color3.new(1, 1, 1)
@@ -10,6 +12,7 @@ local DARK_GRAY = Color3.fromRGB(55, 55, 55)
 local SIZE, FLY_SIZE, MAX_TRAIL = 28, 40, 300
 local FIELD_Y, CLEAR_DELAY = 0.42, 2
 
+local settings_ = { prefix = ";", autoClear = true, keepStats = false }
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 while playerGui:FindFirstChild("HA") do playerGui.HA:Destroy() end
@@ -84,46 +87,89 @@ local circle = make("TextButton", {
 style(circle, UDim.new(1, 0))
 local scale = make("UIScale", {}, circle)
 
--- ===== COMMAND LIST WINDOW =====
+-- ===== WINDOWS =====
 
-local window = make("Frame", {
-	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45),
-	Size = UDim2.fromOffset(210, 180), BackgroundColor3 = BLACK,
-	Visible = false, Active = true, ZIndex = 6,
-}, gui)
-style(window, UDim.new(0, 10))
+-- окно с заголовком, крестиком и перетаскиванием за заголовок
+local function makeWindow(title, width, height)
+	local screen = gui.AbsoluteSize
+	local window = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45),
+		Size = UDim2.fromOffset(math.min(width, screen.X - 20), math.min(height, screen.Y - 60)),
+		BackgroundColor3 = BLACK, Visible = false, Active = true, ZIndex = 6,
+	}, gui)
+	style(window, UDim.new(0, 10))
 
-make("TextLabel", {
-	Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, Text = "Commands",
-	TextColor3 = WHITE, TextSize = 15, Font = Enum.Font.GothamBold,
-}, window)
+	local header = make("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, Text = title, Active = true,
+		TextColor3 = WHITE, TextSize = 15, Font = Enum.Font.GothamBold,
+	}, window)
 
-local closeButton = make("TextButton", {
-	Position = UDim2.new(1, -28, 0, 2), Size = UDim2.fromOffset(24, 24),
-	BackgroundTransparency = 1, Text = "X", TextColor3 = WHITE, TextSize = 15, ZIndex = 2,
-}, window)
-closeButton.Activated:Connect(function() window.Visible = false end)
+	local close = make("TextButton", {
+		Position = UDim2.new(1, -30, 0, 2), Size = UDim2.fromOffset(26, 26),
+		BackgroundTransparency = 1, Text = "X", TextColor3 = WHITE, TextSize = 15, ZIndex = 2,
+	}, window)
+	close.Activated:Connect(function() window.Visible = false end)
 
-local lines = {
-	"fly / unfly", "noclip / unnoclip", "tpwalk N / untpwalk", "spin N / unspin",
-	"speed N", "jump N", "fov N", "zoom N",
-	"sit", "reset", "day", "night", "rejoin", "nmcomd",
+	local dragging, from, origin
+	header.InputBegan:Connect(function(i)
+		if isPress(i) then dragging, from, origin = i, i.Position, window.Position end
+	end)
+	local moveConn = UIS.InputChanged:Connect(function(i)
+		if dragging and sameMove(dragging, i) then
+			local d = i.Position - from
+			window.Position = origin + UDim2.fromOffset(d.X, d.Y)
+		end
+	end)
+	local endConn = UIS.InputEnded:Connect(function(i)
+		if dragging and sameEnd(dragging, i) then dragging = nil end
+	end)
+	window.Destroying:Connect(function()
+		moveConn:Disconnect()
+		endConn:Disconnect()
+	end)
+	return window
+end
+
+local helpWindow = makeWindow("Commands", 250, 300)
+
+local helpLines = {
+	"fly / unfly", "noclip / unnoclip", "speed N", "jump N", "gravity N",
+	"tpwalk N / untpwalk", "spin N / unspin", "infjump / uninfjump",
+	"goto имя", "tweengoto имя", "view имя / unview", "tocam",
+	"fov N", "zoom N", "fullbright / unfullbright", "day / night", "fpsboost",
+	"sit", "reset", "refresh", "equiptools", "rejoin",
+	"fps", "ping", "prefix знак", "settings", "cmdcount", "help / cmds",
 }
 
 local scroll = make("ScrollingFrame", {
-	Position = UDim2.fromOffset(10, 30), Size = UDim2.new(1, -16, 1, -36),
+	Position = UDim2.fromOffset(10, 32), Size = UDim2.new(1, -46, 1, -40),
 	BackgroundTransparency = 1, BorderSizePixel = 0, Active = true,
-	ScrollingEnabled = true, ScrollingDirection = Enum.ScrollingDirection.Y,
-	ScrollBarThickness = 5, ScrollBarImageColor3 = WHITE,
-	CanvasSize = UDim2.fromOffset(0, #lines * 22),
-}, window)
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	ScrollBarThickness = 6, ScrollBarImageColor3 = WHITE,
+	CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+}, helpWindow)
+make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, scroll)
 
-for n, line in lines do
+for n, line in helpLines do
 	make("TextLabel", {
-		Position = UDim2.fromOffset(0, (n - 1) * 22), Size = UDim2.new(1, -10, 0, 22),
+		Size = UDim2.new(1, -10, 0, 22), LayoutOrder = n,
 		BackgroundTransparency = 1, Text = line, TextColor3 = WHITE, TextSize = 14,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, scroll)
+end
+
+local function scrollBy(step)
+	local max = math.max(scroll.AbsoluteCanvasSize.Y - scroll.AbsoluteWindowSize.Y, 0)
+	scroll.CanvasPosition = Vector2.new(0, math.clamp(scroll.CanvasPosition.Y + step, 0, max))
+end
+
+for _, data in { { "▲", -66, UDim2.new(1, -32, 0, 34) }, { "▼", 66, UDim2.new(1, -32, 1, -36) } } do
+	local button = make("TextButton", {
+		Position = data[3], Size = UDim2.fromOffset(26, 26), BackgroundColor3 = DARK_GRAY,
+		Text = data[1], TextColor3 = WHITE, TextSize = 14,
+	}, helpWindow)
+	style(button, UDim.new(0, 6))
+	button.Activated:Connect(function() scrollBy(data[2]) end)
 end
 
 -- ===== FLY =====
@@ -265,18 +311,166 @@ local tpConn = RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
+-- ===== INFO, VIEW, LIGHT =====
+
+local info = make("TextLabel", {
+	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 40),
+	Size = UDim2.fromOffset(220, 26), BackgroundColor3 = BLACK, TextColor3 = WHITE,
+	TextSize = 13, Visible = false, ZIndex = 7,
+}, gui)
+style(info, UDim.new(1, 0))
+
+local infoId = 0
+local function notify(text)
+	infoId += 1
+	local id = infoId
+	info.Text, info.Visible = text, true
+	task.delay(3, function()
+		if id == infoId then info.Visible = false end
+	end)
+end
+
+local frames = 60
+local fpsConn = RunService.RenderStepped:Connect(function(dt)
+	frames += (1 / dt - frames) * 0.1
+end)
+
+local function findPlayer(name)
+	if name == "" then return nil end
+	for _, other in Players:GetPlayers() do
+		if other ~= player and (other.Name:lower():sub(1, #name) == name
+			or other.DisplayName:lower():sub(1, #name) == name) then
+			return other
+		end
+	end
+	notify("Игрок не найден")
+	return nil
+end
+
+local function targetRoot(name)
+	local other = findPlayer(name)
+	return other and other.Character and other.Character:FindFirstChild("HumanoidRootPart")
+end
+
+local savedLight = nil
+local function unfullbright()
+	if not savedLight then return end
+	for k, v in savedLight do Lighting[k] = v end
+	savedLight = nil
+end
+
+local function fullbright()
+	if savedLight then return end
+	savedLight = {
+		Ambient = Lighting.Ambient, Brightness = Lighting.Brightness,
+		GlobalShadows = Lighting.GlobalShadows, FogEnd = Lighting.FogEnd,
+	}
+	Lighting.Ambient, Lighting.Brightness = WHITE, 2
+	Lighting.GlobalShadows, Lighting.FogEnd = false, 100000
+end
+
+local function fpsboost()
+	Lighting.GlobalShadows = false
+	for _, obj in workspace:GetDescendants() do
+		if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Smoke")
+			or obj:IsA("Fire") or obj:IsA("Sparkles") then
+			obj.Enabled = false
+		end
+	end
+	notify("Эффекты выключены")
+end
+
+local infJump = false
+local jumpConn = UIS.JumpRequest:Connect(function()
+	local _, hum = getChar()
+	if infJump and hum and hum.Health > 0 then
+		hum:ChangeState(Enum.HumanoidStateType.Jumping)
+	end
+end)
+
+local wantedSpeed, wantedJump = nil, nil
+local respawnConn = player.CharacterAdded:Connect(function(char)
+	if not settings_.keepStats then return end
+	local hum = char:WaitForChild("Humanoid", 10)
+	if not hum then return end
+	task.wait(0.5)
+	if wantedSpeed then hum.WalkSpeed = wantedSpeed end
+	if wantedJump then
+		hum.UseJumpPower = true
+		hum.JumpPower = wantedJump
+	end
+end)
+
+-- ===== SETTINGS WINDOW =====
+
+local settingsWindow = makeWindow("Settings", 250, 200)
+
+local function row(n, label, class, props)
+	local y = 34 + (n - 1) * 32
+	make("TextLabel", {
+		Position = UDim2.fromOffset(12, y), Size = UDim2.new(0.6, -12, 0, 26),
+		BackgroundTransparency = 1, Text = label, TextColor3 = WHITE, TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, settingsWindow)
+	local control = make(class, {
+		Position = UDim2.new(0.6, 0, 0, y), Size = UDim2.new(0.4, -12, 0, 26),
+		BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 13,
+	}, settingsWindow)
+	for k, v in props do control[k] = v end
+	style(control, UDim.new(0, 6))
+	return control
+end
+
+local prefixBox = row(1, "Prefix", "TextBox", { Text = settings_.prefix, ClearTextOnFocus = false })
+local flyBox = row(2, "Fly speed", "TextBox", { Text = tostring(flySpeed), ClearTextOnFocus = false })
+local clearButton = row(3, "Автоочистка ввода", "TextButton", { Text = "ON" })
+local keepButton = row(4, "Speed после смерти", "TextButton", { Text = "OFF" })
+
+local function setPrefix(value)
+	value = value:gsub("%s", "")
+	if #value == 1 and not value:match("[%w/]") then
+		settings_.prefix = value
+		notify("Prefix: " .. value)
+	else
+		notify("Нужен один знак, не буква и не /")
+	end
+	prefixBox.Text = settings_.prefix
+end
+
+prefixBox.FocusLost:Connect(function() setPrefix(prefixBox.Text) end)
+
+flyBox.FocusLost:Connect(function()
+	local n = tonumber(flyBox.Text)
+	if n then flySpeed = math.clamp(n, 1, 10000) end
+	flyBox.Text = tostring(flySpeed)
+	speedBox.Text = tostring(flySpeed)
+end)
+
+clearButton.Activated:Connect(function()
+	settings_.autoClear = not settings_.autoClear
+	clearButton.Text = settings_.autoClear and "ON" or "OFF"
+end)
+
+keepButton.Activated:Connect(function()
+	settings_.keepStats = not settings_.keepStats
+	keepButton.Text = settings_.keepStats and "ON" or "OFF"
+end)
+
 local numberCommands = {
 	speed = { 10000, function(n)
+		wantedSpeed = n
 		local _, hum = getChar()
 		if hum then hum.WalkSpeed = n end
 	end },
 	jump = { 10000, function(n)
+		wantedJump = n
 		local _, hum = getChar()
 		if hum then
 			hum.UseJumpPower = true
 			hum.JumpPower = n
 		end
 	end },
+	gravity = { 10000, function(n) workspace.Gravity = n end },
 	tpwalk = { 1000000, function(n) tpSpeed = n end },
 	fov = { 120, function(n) workspace.CurrentCamera.FieldOfView = math.max(n, 1) end },
 	zoom = { 10000, function(n) player.CameraMaxZoomDistance = n end },
@@ -290,7 +484,31 @@ local numberCommands = {
 	end },
 }
 
-local commands = {
+local textCommands = {
+	["goto"] = function(name)
+		local target, char = targetRoot(name), getChar()
+		if target and char then char:PivotTo(target.CFrame * CFrame.new(0, 0, 3)) end
+	end,
+	tweengoto = function(name)
+		local target = targetRoot(name)
+		local _, _, root = getChar()
+		if target and root then
+			TweenService:Create(root, TweenInfo.new(2, Enum.EasingStyle.Linear),
+				{ CFrame = target.CFrame * CFrame.new(0, 0, 3) }):Play()
+		end
+	end,
+	view = function(name)
+		local other = findPlayer(name)
+		local hum = other and other.Character and other.Character:FindFirstChildOfClass("Humanoid")
+		if hum then workspace.CurrentCamera.CameraSubject = hum end
+	end,
+	prefix = setPrefix,
+}
+
+local helpCount = #helpLines
+
+local commands
+commands = {
 	fly = function() flyButton.Visible = true end,
 	unfly = function()
 		stopFly()
@@ -301,6 +519,16 @@ local commands = {
 	clip = clip,
 	untpwalk = function() tpSpeed = 0 end,
 	unspin = unspin,
+	infjump = function() infJump = true end,
+	uninfjump = function() infJump = false end,
+	unview = function()
+		local _, hum = getChar()
+		if hum then workspace.CurrentCamera.CameraSubject = hum end
+	end,
+	tocam = function()
+		local char = getChar()
+		if char then char:PivotTo(CFrame.new(workspace.CurrentCamera.CFrame.Position)) end
+	end,
 	sit = function()
 		local _, hum = getChar()
 		if hum then hum.Sit = true end
@@ -309,22 +537,56 @@ local commands = {
 		local _, hum = getChar()
 		if hum then hum.Health = 0 end
 	end,
+	refresh = function()
+		local _, hum, root = getChar()
+		if not (hum and root) then return end
+		local back = root.CFrame
+		player.CharacterAdded:Once(function(char)
+			char:WaitForChild("HumanoidRootPart")
+			task.wait(0.5)
+			char:PivotTo(back)
+		end)
+		hum.Health = 0
+	end,
+	equiptools = function()
+		local char = getChar()
+		local backpack = player:FindFirstChildOfClass("Backpack")
+		if not (char and backpack) then return end
+		for _, tool in backpack:GetChildren() do
+			if tool:IsA("Tool") then tool.Parent = char end
+		end
+	end,
 	day = function() Lighting.ClockTime = 14 end,
 	night = function() Lighting.ClockTime = 0 end,
+	fullbright = fullbright,
+	unfullbright = unfullbright,
+	fpsboost = fpsboost,
+	fps = function() notify("FPS: " .. math.round(frames)) end,
+	ping = function()
+		notify("Ping: " .. Stats.Network.ServerStatsItem["Data Ping"]:GetValueString())
+	end,
 	rejoin = function()
 		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
 	end,
-	nmcomd = function()
+	help = function()
 		scroll.CanvasPosition = Vector2.zero
-		window.Visible = true
+		helpWindow.Visible = true
 	end,
+	unhelp = function() helpWindow.Visible = false end,
+	settings = function() settingsWindow.Visible = true end,
+	cmdcount = function() notify("Строк в help: " .. helpCount) end,
 }
+commands.cmds = commands.help
 
 gui.Destroying:Connect(function()
 	stopFly()
 	clip()
 	unspin()
 	tpConn:Disconnect()
+	fpsConn:Disconnect()
+	jumpConn:Disconnect()
+	respawnConn:Disconnect()
+	unfullbright()
 end)
 
 -- ===== ANIMATION =====
@@ -384,18 +646,29 @@ end
 blocker.Activated:Connect(closeField)
 
 local function run(text)
-	local name, value = text:lower():match("^%s*(%a+)%s*(%d*)")
-	local numbered = numberCommands[name or ""]
-	local plain = commands[name or ""]
+	text = text:lower():match("^%s*(.-)%s*$")
+	if text:sub(1, 1) == settings_.prefix then text = text:sub(2) end
+	local name, value = text:match("^(%a+)%s*(.*)$")
+	if not name then return end
 
-	if numbered and tonumber(value) then
-		numbered[2](math.min(tonumber(value), numbered[1]))
-		closeField()
-	elseif plain then
-		plain()
-		closeField()
+	if numberCommands[name] then
+		local n = tonumber(value:match("^%d+"))
+		if not n then return end
+		numberCommands[name][2](math.min(n, numberCommands[name][1]))
+	elseif textCommands[name] then
+		textCommands[name](value)
+	elseif commands[name] then
+		commands[name]()
+	else
+		return
 	end
+	closeField()
 end
+
+-- команды через чат: ;help
+TextChatService.SendingMessage:Connect(function(message)
+	if gui.Parent and message.Text:sub(1, 1) == settings_.prefix then run(message.Text) end
+end)
 
 input.FocusLost:Connect(function(enterPressed)
 	if not enterPressed then return end
@@ -407,8 +680,10 @@ end)
 -- ===== SUGGESTIONS =====
 
 local names = {
-	"fly", "tpwalk", "noclip", "speed", "unfly", "untpwalk", "unnoclip", "jump",
-	"spin", "unspin", "fov", "zoom", "sit", "reset", "day", "night", "rejoin", "nmcomd",
+	"fly", "help", "noclip", "speed", "goto", "tpwalk", "settings", "unfly", "unnoclip", "untpwalk",
+	"jump", "gravity", "spin", "unspin", "infjump", "uninfjump", "tweengoto", "view", "unview", "tocam",
+	"fov", "zoom", "fullbright", "unfullbright", "day", "night", "fpsboost", "sit", "reset", "refresh",
+	"equiptools", "rejoin", "fps", "ping", "prefix", "cmdcount", "cmds", "unhelp",
 }
 local hints = {}
 
@@ -423,7 +698,7 @@ for n = 1, 3 do
 
 	hint.Activated:Connect(function()
 		local name = hint.Text
-		if numberCommands[name] then
+		if numberCommands[name] or textCommands[name] then
 			input.Text = name .. " "
 			input:CaptureFocus()
 			input.CursorPosition = #input.Text + 1
@@ -454,7 +729,7 @@ input:GetPropertyChangedSignal("Text"):Connect(function()
 	typingId += 1
 	local id = typingId
 	task.delay(CLEAR_DELAY, function()
-		if id == typingId then input.Text = "" end
+		if id == typingId and settings_.autoClear then input.Text = "" end
 	end)
 end)
 updateHints()
