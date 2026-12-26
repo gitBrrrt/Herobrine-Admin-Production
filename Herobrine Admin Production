@@ -168,7 +168,6 @@ end
 
 -- ===== WINDOWS =====
 
--- window with a title, a close button and dragging by the title
 local function makeWindow(title, width, height)
 	local screen = gui.AbsoluteSize
 	local window = make("Frame", {
@@ -227,17 +226,21 @@ local mainLines = {
 local url1, url2 = {}, {}
 
 local openFly -- set after the fly button is created
+
+
 url1.fly2 = function() openFly() end
-url1.bp4 = function() openBp4() end
+url1.bp4 = function() return openBp4() end
 url2.fly1 = function() openFly() end
 
--- ===== URL 1 COMMANDS =====
+-- ===== FIXED: URLS table now properly closed =====
 local URLS = {
 	{ -- URL 1
 		bp4 = "https://raw.githubusercontent.com/gitBrrrt/Herobrine-FE-Chat-Universal/refs/heads/main/Herobrine-FE-Chat-Universal",
 		cmd2 = "ССЫЛКА",
 	},
--- ===== URL 2 COMMANDS =====
+	-- URL 2 (empty for now)
+	{}
+}
 
 local function rightSide(window)
 	window.AnchorPoint = Vector2.new(1, 0.5)
@@ -494,7 +497,6 @@ local function unspin()
 	spinner = nil
 end
 
--- tpwalk, same method as Infinity Yield
 local tpConn = RunService.Heartbeat:Connect(function(dt)
 	local char, hum = getChar()
 	if tpSpeed > 0 and hum and not flying and hum.MoveDirection.Magnitude > 0 then
@@ -816,7 +818,6 @@ local textCommands = {
 	ucmd = function(page) openUcmd(page == "2" and 2 or 1) end,
 }
 
-
 local names = {
 	"fly", "help", "noclip", "speed", "goto", "tpwalk", "maincmd", "cmdmn1", "cmdmn2",
 	"ucmd", "unfly", "unnoclip", "untpwalk", "jump", "gravity", "spin", "unspin", "infjump",
@@ -899,7 +900,7 @@ commands = {
 }
 commands.help = commands.maincmd
 
--- instant ProximityPrompts (only on your screen)
+-- instant ProximityPrompts
 local prompts = {}
 commands.prox = function()
 	for _, obj in workspace:GetDescendants() do
@@ -1062,7 +1063,6 @@ end)
 
 -- ===== SUGGESTIONS =====
 
--- pyramid: the best match is the widest, right above the input
 local WIDTHS = { 220, 180, 140, 100 }
 local hints, hintNames = {}, {}
 
@@ -1092,7 +1092,6 @@ for n, width in WIDTHS do
 	end)
 end
 
--- letters of the typed word appear in the name in the same order
 local function inOrder(name, typed)
 	local from = 1
 	for letter in typed:gmatch(".") do
@@ -1232,4 +1231,5 @@ UIS.InputEnded:Connect(function(i)
 		appear(field, function() input:CaptureFocus() end)
 	end
 end)
+
 -- END
