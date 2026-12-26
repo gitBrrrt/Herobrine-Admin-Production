@@ -244,6 +244,10 @@ url1.hchat = function()
 	return loadRemote("https://raw.githubusercontent.com/gitBrrrt/Herobrine-FE-Chat-Universal/refs/heads/main/Herobrine-FE-Chat-Universal", "hchat")
 end
 
+url1.pickup = function()
+    return loadRemote("https://pastebin.com/raw/rB6BJgq3", "pickup")
+end
+
 url1.esp = function()
     return loadRemote(""https://pastebin.com/raw/i65tRPsS", "esp")
 end
