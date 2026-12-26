@@ -1,0 +1,541 @@
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local TeleportService = game:GetService("TeleportService")
+
+local BLACK, WHITE = Color3.new(0, 0, 0), Color3.new(1, 1, 1)
+local DARK_GRAY = Color3.fromRGB(55, 55, 55)
+local SIZE, FLY_SIZE, MAX_TRAIL = 28, 40, 300
+local FIELD_Y, CLEAR_DELAY = 0.42, 2
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+while playerGui:FindFirstChild("HA") do playerGui.HA:Destroy() end
+
+local function make(class, props, parent)
+	local obj = Instance.new(class)
+	for k, v in props do obj[k] = v end
+	obj.Parent = parent
+	return obj
+end
+
+local gui = make("ScreenGui", {
+	Name = "HA", ResetOnSpawn = false, IgnoreGuiInset = true,
+	DisplayOrder = 100, AutoLocalize = false,
+}, playerGui)
+while gui.AbsoluteSize.X == 0 do task.wait() end
+
+local function style(obj, radius)
+	make("UICorner", { CornerRadius = radius }, obj)
+	make("UIStroke", { Color = WHITE, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, obj)
+end
+
+local function isPress(i)
+	return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch
+end
+
+local function sameMove(start, i)
+	if start.UserInputType == Enum.UserInputType.Touch then return i == start end
+	return i.UserInputType == Enum.UserInputType.MouseMovement
+end
+
+local function sameEnd(start, i)
+	return i == start or (start.UserInputType == Enum.UserInputType.MouseButton1 and i.UserInputType == Enum.UserInputType.MouseButton1)
+end
+
+local function getChar()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	return char, hum, root
+end
+
+-- ===== GUI =====
+
+local blocker = make("TextButton", {
+	Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", Visible = false,
+}, gui)
+
+local fieldSize = Vector2.new(math.min(600, gui.AbsoluteSize.X - 20), 36)
+
+local field = make("TextButton", {
+	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, FIELD_Y),
+	Size = UDim2.fromOffset(fieldSize.X, fieldSize.Y), BackgroundColor3 = BLACK,
+	AutoButtonColor = false, Text = "", Visible = false, ZIndex = 2,
+}, gui)
+style(field, UDim.new(1, 0))
+
+local input = make("TextBox", {
+	Position = UDim2.fromOffset(18, 0), Size = UDim2.new(1, -36, 1, 0),
+	BackgroundTransparency = 1, TextColor3 = WHITE,
+	PlaceholderText = "Type a command...", Text = "",
+	TextSize = 9, ClearTextOnFocus = false, ZIndex = 3,
+}, field)
+
+local circle = make("TextButton", {
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromOffset(gui.AbsoluteSize.X / 2, 80),
+	Size = UDim2.fromOffset(SIZE, SIZE), BackgroundColor3 = BLACK,
+	Text = "HA", TextColor3 = WHITE, TextSize = 11,
+	Font = Enum.Font.GothamBold, AutoButtonColor = false, ZIndex = 5,
+}, gui)
+style(circle, UDim.new(1, 0))
+local scale = make("UIScale", {}, circle)
+
+-- ===== COMMAND LIST WINDOW =====
+
+local window = make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45),
+	Size = UDim2.fromOffset(210, 180), BackgroundColor3 = BLACK,
+	Visible = false, Active = true, ZIndex = 6,
+}, gui)
+style(window, UDim.new(0, 10))
+
+make("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, Text = "Commands",
+	TextColor3 = WHITE, TextSize = 15, Font = Enum.Font.GothamBold,
+}, window)
+
+local closeButton = make("TextButton", {
+	Position = UDim2.new(1, -28, 0, 2), Size = UDim2.fromOffset(24, 24),
+	BackgroundTransparency = 1, Text = "X", TextColor3 = WHITE, TextSize = 15, ZIndex = 2,
+}, window)
+closeButton.Activated:Connect(function() window.Visible = false end)
+
+local lines = {
+	"fly / unfly", "noclip / unnoclip", "tpwalk N / untpwalk", "spin N / unspin",
+	"speed N", "jump N", "fov N", "zoom N",
+	"sit", "reset", "day", "night", "rejoin", "nmcomd",
+}
+
+local scroll = make("ScrollingFrame", {
+	Position = UDim2.fromOffset(10, 30), Size = UDim2.new(1, -16, 1, -36),
+	BackgroundTransparency = 1, BorderSizePixel = 0, Active = true,
+	ScrollingEnabled = true, ScrollingDirection = Enum.ScrollingDirection.Y,
+	ScrollBarThickness = 5, ScrollBarImageColor3 = WHITE,
+	CanvasSize = UDim2.fromOffset(0, #lines * 22),
+}, window)
+
+for n, line in lines do
+	make("TextLabel", {
+		Position = UDim2.fromOffset(0, (n - 1) * 22), Size = UDim2.new(1, -10, 0, 22),
+		BackgroundTransparency = 1, Text = line, TextColor3 = WHITE, TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, scroll)
+end
+
+-- ===== FLY =====
+
+local flyButton = make("TextButton", {
+	AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.4, 0),
+	Size = UDim2.fromOffset(FLY_SIZE, FLY_SIZE), BackgroundColor3 = DARK_GRAY,
+	AutoButtonColor = false, Text = "Fly", TextColor3 = WHITE, TextSize = 12,
+	Font = Enum.Font.GothamBold, Visible = false,
+}, gui)
+style(flyButton, UDim.new(0, 7))
+
+local plus = make("TextButton", {
+	Position = UDim2.new(1, -14, 0, 0), Size = UDim2.fromOffset(14, 14),
+	BackgroundTransparency = 1, Text = "+", TextColor3 = WHITE, TextSize = 14,
+}, flyButton)
+
+local speedBox = make("TextBox", {
+	Position = UDim2.fromOffset(0, -26), Size = UDim2.fromOffset(FLY_SIZE, 20),
+	BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 11,
+	Text = "50", PlaceholderText = "1-10000", Visible = false,
+}, flyButton)
+style(speedBox, UDim.new(0, 5))
+
+local panelInput, panelStart, panelOrigin, panelMoved = nil, nil, nil, false
+
+local function beginPanelDrag(i)
+	if panelInput or not isPress(i) then return end
+	panelInput, panelStart, panelMoved = i, i.Position, false
+	local screen, pos = gui.AbsoluteSize, flyButton.Position
+	panelOrigin = Vector2.new(pos.X.Scale * screen.X + pos.X.Offset, pos.Y.Scale * screen.Y + pos.Y.Offset)
+end
+
+flyButton.InputBegan:Connect(beginPanelDrag)
+plus.InputBegan:Connect(beginPanelDrag)
+
+local flySpeed, flying = 50, nil
+
+plus.Activated:Connect(function()
+	if not panelMoved then speedBox.Visible = not speedBox.Visible end
+end)
+
+speedBox.FocusLost:Connect(function()
+	local n = tonumber((speedBox.Text:gsub("%D", "")))
+	if n then flySpeed = math.clamp(n, 1, 10000) end
+	speedBox.Text = tostring(flySpeed)
+end)
+
+local function stopFly()
+	if not flying then return end
+	local f = flying
+	flying = nil
+	f.conn:Disconnect()
+	f.velocity:Destroy()
+	f.gyro:Destroy()
+	f.root.AssemblyLinearVelocity = Vector3.zero
+	f.root.AssemblyAngularVelocity = Vector3.zero
+	local _, yaw = f.root.CFrame:ToOrientation()
+	f.root.CFrame = CFrame.new(f.root.Position) * CFrame.Angles(0, yaw, 0)
+	f.hum.PlatformStand = false
+	f.hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+	if f.animate then f.animate.Disabled = false end
+end
+
+local function startFly()
+	local char, hum, root = getChar()
+	if not (hum and root) or hum.Health <= 0 then return end
+	local controls = require(player.PlayerScripts:WaitForChild("PlayerModule")):GetControls()
+
+	local animate = char:FindFirstChild("Animate")
+	if animate then animate.Disabled = true end
+	local animator = hum:FindFirstChildOfClass("Animator")
+	if animator then
+		for _, track in animator:GetPlayingAnimationTracks() do track:Stop(0) end
+	end
+	hum.PlatformStand = true
+
+	local velocity = make("BodyVelocity", { MaxForce = Vector3.one * 1e9, P = 1e6, Velocity = Vector3.zero }, root)
+	local gyro = make("BodyGyro", { MaxTorque = Vector3.one * 1e9, P = 1e6, D = 100, CFrame = root.CFrame }, root)
+
+	local conn = RunService.RenderStepped:Connect(function()
+		local cam = workspace.CurrentCamera.CFrame
+		local move = controls:GetMoveVector()
+		local dir = cam.RightVector * move.X - cam.LookVector * move.Z
+		local target = dir.Magnitude > 0.05 and dir.Unit * flySpeed or Vector3.zero
+		velocity.Velocity = target
+		root.AssemblyLinearVelocity = target
+		gyro.CFrame = cam.Rotation
+		root.CFrame = CFrame.new(root.Position) * cam.Rotation
+		root.AssemblyAngularVelocity = Vector3.zero
+	end)
+
+	flying = { conn = conn, velocity = velocity, gyro = gyro, hum = hum, root = root, animate = animate }
+end
+
+flyButton.Activated:Connect(function()
+	if panelMoved then return end
+	if flying then stopFly() else startFly() end
+end)
+
+player.CharacterRemoving:Connect(stopFly)
+
+-- ===== COMMANDS =====
+
+local noclipConn, spinner, tpSpeed = nil, nil, 0
+local noclipParts = {}
+
+local function clip()
+	if noclipConn then noclipConn:Disconnect() end
+	noclipConn = nil
+	for part in noclipParts do part.CanCollide = true end
+	table.clear(noclipParts)
+end
+
+local function noclip()
+	if noclipConn then return end
+	noclipConn = RunService.Stepped:Connect(function()
+		local char = player.Character
+		if not char then return end
+		for _, part in char:GetDescendants() do
+			if part:IsA("BasePart") and part.CanCollide then
+				noclipParts[part] = true
+				part.CanCollide = false
+			end
+		end
+	end)
+end
+
+local function unspin()
+	if spinner then spinner:Destroy() end
+	spinner = nil
+end
+
+-- tpwalk, same method as Infinity Yield
+local tpConn = RunService.Heartbeat:Connect(function(dt)
+	local char, hum = getChar()
+	if tpSpeed > 0 and hum and not flying and hum.MoveDirection.Magnitude > 0 then
+		char:TranslateBy(hum.MoveDirection * tpSpeed * dt * 10)
+	end
+end)
+
+local numberCommands = {
+	speed = { 10000, function(n)
+		local _, hum = getChar()
+		if hum then hum.WalkSpeed = n end
+	end },
+	jump = { 10000, function(n)
+		local _, hum = getChar()
+		if hum then
+			hum.UseJumpPower = true
+			hum.JumpPower = n
+		end
+	end },
+	tpwalk = { 1000000, function(n) tpSpeed = n end },
+	fov = { 120, function(n) workspace.CurrentCamera.FieldOfView = math.max(n, 1) end },
+	zoom = { 10000, function(n) player.CameraMaxZoomDistance = n end },
+	spin = { 1000, function(n)
+		local _, _, root = getChar()
+		if not root then return end
+		unspin()
+		spinner = make("BodyAngularVelocity", {
+			MaxTorque = Vector3.new(0, 1e9, 0), AngularVelocity = Vector3.new(0, n, 0),
+		}, root)
+	end },
+}
+
+local commands = {
+	fly = function() flyButton.Visible = true end,
+	unfly = function()
+		stopFly()
+		flyButton.Visible = false
+	end,
+	noclip = noclip,
+	unnoclip = clip,
+	clip = clip,
+	untpwalk = function() tpSpeed = 0 end,
+	unspin = unspin,
+	sit = function()
+		local _, hum = getChar()
+		if hum then hum.Sit = true end
+	end,
+	reset = function()
+		local _, hum = getChar()
+		if hum then hum.Health = 0 end
+	end,
+	day = function() Lighting.ClockTime = 14 end,
+	night = function() Lighting.ClockTime = 0 end,
+	rejoin = function()
+		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
+	end,
+	nmcomd = function()
+		scroll.CanvasPosition = Vector2.zero
+		window.Visible = true
+	end,
+}
+
+gui.Destroying:Connect(function()
+	stopFly()
+	clip()
+	unspin()
+	tpConn:Disconnect()
+end)
+
+-- ===== ANIMATION =====
+
+local function particle(pos, size)
+	return make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(pos.X, pos.Y), Size = UDim2.fromOffset(size, size),
+		BackgroundColor3 = BLACK, BorderSizePixel = 0, ZIndex = 4,
+	}, gui)
+end
+
+local function circlePos()
+	return Vector2.new(circle.Position.X.Offset, circle.Position.Y.Offset)
+end
+
+local busy = false
+
+local function gather(list, done)
+	busy = true
+	local target, t = circlePos(), 0
+	local conn
+	conn = RunService.RenderStepped:Connect(function(dt)
+		t += dt
+		for _, p in list do
+			local a = math.clamp((t - p.delay) / 0.5, 0, 1)
+			local pos = p.from:Lerp(target, a * a)
+			p.f.Position = UDim2.fromOffset(pos.X, pos.Y)
+			p.f.Visible = a < 1
+		end
+		if t >= 0.75 then
+			conn:Disconnect()
+			for _, p in list do p.f:Destroy() end
+			busy = false
+			done()
+		end
+	end)
+end
+
+local function closeField()
+	if busy or not field.Visible then return end
+	field.Visible = false
+	blocker.Visible = false
+	input:ReleaseFocus()
+
+	local start = gui.AbsoluteSize * Vector2.new(0.5, FIELD_Y) - fieldSize / 2
+	local list = {}
+	for x = 0, 29 do
+		for y = 0, 25 do
+			local from = start + fieldSize * Vector2.new(x / 29, y / 25)
+			table.insert(list, { f = particle(from, 2), from = from, delay = math.random() * 0.25 })
+		end
+	end
+	gather(list, function() circle.Visible = true end)
+end
+
+blocker.Activated:Connect(closeField)
+
+local function run(text)
+	local name, value = text:lower():match("^%s*(%a+)%s*(%d*)")
+	local numbered = numberCommands[name or ""]
+	local plain = commands[name or ""]
+
+	if numbered and tonumber(value) then
+		numbered[2](math.min(tonumber(value), numbered[1]))
+		closeField()
+	elseif plain then
+		plain()
+		closeField()
+	end
+end
+
+input.FocusLost:Connect(function(enterPressed)
+	if not enterPressed then return end
+	local text = input.Text
+	input.Text = ""
+	run(text)
+end)
+
+-- ===== SUGGESTIONS =====
+
+local names = {
+	"fly", "tpwalk", "noclip", "speed", "unfly", "untpwalk", "unnoclip", "jump",
+	"spin", "unspin", "fov", "zoom", "sit", "reset", "day", "night", "rejoin", "nmcomd",
+}
+local hints = {}
+
+for n = 1, 3 do
+	local hint = make("TextButton", {
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -6 - (n - 1) * 28),
+		Size = UDim2.fromOffset(160, 24), BackgroundColor3 = BLACK,
+		TextColor3 = WHITE, TextSize = 13, ZIndex = 3,
+	}, field)
+	style(hint, UDim.new(1, 0))
+	hints[n] = hint
+
+	hint.Activated:Connect(function()
+		local name = hint.Text
+		if numberCommands[name] then
+			input.Text = name .. " "
+			input:CaptureFocus()
+			input.CursorPosition = #input.Text + 1
+		else
+			input.Text = ""
+			run(name)
+		end
+	end)
+end
+
+local function updateHints()
+	local typed = input.Text:lower():match("^%s*(%a*)")
+	local found = 0
+	for _, name in names do
+		if found < 3 and name:sub(1, #typed) == typed then
+			found += 1
+			hints[found].Text = name
+			hints[found].Visible = true
+		end
+	end
+	for n = found + 1, 3 do hints[n].Visible = false end
+end
+
+local typingId = 0
+input:GetPropertyChangedSignal("Text"):Connect(function()
+	input.TextSize = input.Text == "" and 9 or 18
+	updateHints()
+	typingId += 1
+	local id = typingId
+	task.delay(CLEAR_DELAY, function()
+		if id == typingId then input.Text = "" end
+	end)
+end)
+updateHints()
+
+-- ===== DRAGGING =====
+
+local drag, dragStart, startPos, moved = nil, nil, nil, false
+local trail = {}
+
+circle.InputBegan:Connect(function(i)
+	if drag or busy or not isPress(i) then return end
+	drag, dragStart, startPos, moved = i, i.Position, circle.Position, false
+end)
+
+UIS.InputChanged:Connect(function(i)
+	local screen = gui.AbsoluteSize
+
+	if panelInput and sameMove(panelInput, i) then
+		local delta = i.Position - panelStart
+		if delta.Magnitude > 8 then panelMoved = true end
+		if panelMoved then
+			flyButton.Position = UDim2.fromOffset(
+				math.clamp(panelOrigin.X + delta.X, FLY_SIZE, screen.X),
+				math.clamp(panelOrigin.Y + delta.Y, FLY_SIZE / 2 + 26, screen.Y - FLY_SIZE / 2)
+			)
+		end
+	end
+
+	if drag and sameMove(drag, i) then
+		local delta = i.Position - dragStart
+		if delta.Magnitude > 8 then moved = true end
+		if moved then
+			circle.Position = UDim2.fromOffset(
+				math.clamp(startPos.X.Offset + delta.X, SIZE / 2, screen.X - SIZE / 2),
+				math.clamp(startPos.Y.Offset + delta.Y, SIZE / 2, screen.Y - SIZE / 2)
+			)
+		end
+	end
+end)
+
+RunService.RenderStepped:Connect(function(dt)
+	if not (drag and moved) then return end
+	local center = circlePos()
+
+	for _ = 1, 4 do
+		if #trail >= MAX_TRAIL then break end
+		local offset = Vector2.new(math.random(-20, 20), math.random(-20, 20))
+		table.insert(trail, {
+			f = particle(center + offset, math.random(2, 3)),
+			from = center + offset, offset = offset,
+			speed = math.random(4, 18), delay = math.random() * 0.2,
+		})
+	end
+
+	local time = os.clock()
+	for n, p in trail do
+		local wobble = Vector2.new(math.sin(time * 6 + n), math.cos(time * 5 + n)) * 4
+		p.from = p.from:Lerp(center + p.offset + wobble, 1 - math.exp(-p.speed * dt))
+		p.f.Position = UDim2.fromOffset(p.from.X, p.from.Y)
+	end
+
+	scale.Scale = 1 - 0.7 * (#trail / MAX_TRAIL)
+end)
+
+UIS.InputEnded:Connect(function(i)
+	if panelInput and sameEnd(panelInput, i) then panelInput = nil end
+	if not (drag and sameEnd(drag, i)) then return end
+	drag = nil
+
+	if moved then
+		local list = trail
+		trail = {}
+		TweenService:Create(scale, TweenInfo.new(0.75), { Scale = 1 }):Play()
+		gather(list, function() end)
+	else
+		circle.Visible = false
+		blocker.Visible = true
+		field.Visible = true
+		task.defer(function()
+			input:CaptureFocus()
+		end)
+	end
+end)
+-- END
