@@ -12,7 +12,7 @@ local DARK_GRAY = Color3.fromRGB(55, 55, 55)
 local SIZE, FLY_SIZE, MAX_TRAIL = 28, 40, 300
 local FIELD_Y, CLEAR_DELAY = 0.42, 2
 
-local settings_ = { prefix = ";", autoClear = true, keepStats = false, particles = true }
+local settings_ = { prefix = ";", autoClear = false, keepStats = false, particles = true }
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 while playerGui:FindFirstChild("HA") do playerGui.HA:Destroy() end
@@ -210,21 +210,38 @@ local function makeWindow(title, width, height)
 end
 
 local mainLines = {
-	"MainCmd / help", "CmdMn1", "CmdMn2", "ucmd 1", "ucmd 2", "unhelp", "settings",
+	"MainCmd / help", "CmdMn1", "CmdMn2", "ucmd 1", "ucmd 2", "unhelp",
 	"fly / unfly", "noclip / unnoclip", "speed N", "jump N", "gravity N",
 	"tpwalk N / untpwalk", "spin N / unspin", "infjump / uninfjump",
-	"goto name", "tweengoto name", "view name / unview", "tocam",
+	"playerinfo / unplayerinfo", "prox / unprox", "tptool", "spdmtr / unspdmtr", "goto name", "tweengoto name", "view name / unview", "tocam",
 	"fov N", "zoom N", "fullbright / unfullbright", "day / night", "fpsboost",
 	"sit", "reset", "refresh", "equiptools", "rejoin",
 	"fps", "ping", "prefix symbol", "cmdcount",
-	"--- short ---", "tpw = tpwalk", "tp = goto", "ttp = tweengoto", "nc = noclip",
+	"--- short ---", "hp = playerinfo", "tpw = tpwalk", "tp = goto", "ttp = tweengoto", "nc = noclip",
 	"ws = speed", "jp = jump", "grav = gravity", "ij = infjump", "fb = fullbright",
-	"rj = rejoin", "re = refresh", "rs = reset", "et = equiptools", "st = settings",
+	"rj = rejoin", "re = refresh", "rs = reset", "et = equiptools", 
 	"mc = MainCmd", "c1 = CmdMn1", "c2 = CmdMn2", "uc = Ucmd",
 }
 
 -- commands for the URL lists go here: name = function() ... end
 local url1, url2 = {}, {}
+
+local openFly -- set after the fly button is created
+url1.fly2 = function() openFly() end
+url2.fly1 = function() openFly() end
+
+-- link commands come from HerobrineUrlServer
+local urlRemote = game:GetService("ReplicatedStorage"):WaitForChild("HA_Url", 3)
+if urlRemote then
+	for page, list in { url1, url2 } do
+		for _, name in urlRemote:InvokeServer(page) or {} do
+			list[name] = function()
+				local _, message = urlRemote:InvokeServer(page, name)
+				return message
+			end
+		end
+	end
+end
 
 local function rightSide(window)
 	window.AnchorPoint = Vector2.new(1, 0.5)
@@ -298,6 +315,26 @@ local ucmdStatus = make("TextLabel", {
 
 local urlMode = 1
 
+local usedBox = make("TextLabel", {
+	AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 40),
+	Size = UDim2.fromOffset(130, 22), BackgroundColor3 = BLACK, BackgroundTransparency = 0.6,
+	TextColor3 = WHITE, TextSize = 11, TextTruncate = Enum.TextTruncate.AtEnd,
+	Visible = false, ZIndex = 8,
+}, gui)
+style(usedBox, UDim.new(0, 6))
+usedBox:FindFirstChildOfClass("UIStroke").Transparency = 0.6
+
+local usedId = 0
+local function showUsed(text)
+	usedId += 1
+	local id = usedId
+	usedBox.Text = "Used: " .. text
+	appear(usedBox)
+	task.delay(2.5, function()
+		if id == usedId then vanish(usedBox) end
+	end)
+end
+
 local function openUcmd(page)
 	urlMode = page
 	ucmdWindow:FindFirstChildOfClass("TextLabel").Text = "Ucmd: URL " .. page
@@ -310,6 +347,7 @@ ucmdBox.FocusLost:Connect(function(enterPressed)
 	if not enterPressed then return end
 	local text = ucmdBox.Text:lower():match("^%s*(.-)%s*$")
 	ucmdBox.Text = ""
+	if text:sub(1, 1) == settings_.prefix then text = text:sub(2) end
 	local page = text == "cmds" and urlMode or tonumber(text:match("^cmds%s*([12])$"))
 	if page then
 		openWindow(page == 1 and url1Window or url2Window)
@@ -318,8 +356,9 @@ ucmdBox.FocusLost:Connect(function(enterPressed)
 	end
 	local action = (urlMode == 1 and url1 or url2)[text]
 	if action then
-		action()
-		ucmdStatus.Text = "Done: " .. text
+		ucmdStatus.Text = "Running..."
+		ucmdStatus.Text = action() or ("Done: " .. text)
+		showUsed(text)
 	else
 		ucmdStatus.Text = "Unknown command in URL " .. urlMode
 	end
@@ -346,6 +385,8 @@ local speedBox = make("TextBox", {
 	Text = "50", PlaceholderText = "1-10000", Visible = false,
 }, flyButton)
 style(speedBox, UDim.new(0, 5))
+
+openFly = function() appear(flyButton) end
 
 local panelInput, panelStart, panelOrigin, panelMoved = nil, nil, nil, false
 
@@ -666,10 +707,68 @@ local refreshers = {
 row("All settings", "TextButton", "Reset").Activated:Connect(function()
 	for _, reset in resets do reset() end
 	settings_.prefix, settings_.particles = ";", true
-	settings_.autoClear, settings_.keepStats = true, false
+	settings_.autoClear, settings_.keepStats = false, false
 	prefixBox.Text = ";"
 	for _, refreshText in refreshers do refreshText() end
 end)
+
+-- ===== PLAYER INFO: HP and distance above heads =====
+
+local labels, infoConn = {}, nil
+
+local function hidePlayerInfo()
+	if infoConn then infoConn:Disconnect() end
+	infoConn = nil
+	for _, board in labels do board:Destroy() end
+	table.clear(labels)
+end
+
+local function showPlayerInfo()
+	if infoConn then return end
+	local wait_ = 0
+	infoConn = RunService.Heartbeat:Connect(function(dt)
+		wait_ -= dt
+		if wait_ > 0 then return end
+		wait_ = 0.2
+
+		local _, _, myRoot = getChar()
+		for other, board in labels do
+			if other.Parent ~= Players then
+				board:Destroy()
+				labels[other] = nil
+			end
+		end
+
+		for _, other in Players:GetPlayers() do
+			if other == player then continue end
+			local char = other.Character
+			local head = char and char:FindFirstChild("Head")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local board = labels[other]
+			if not (head and hum) then
+				if board then board.Enabled = false end
+				continue
+			end
+			if not board or board.Parent == nil then
+				board = make("BillboardGui", {
+					Name = "HA_Info", Size = UDim2.fromOffset(120, 14), ResetOnSpawn = false,
+					StudsOffsetWorldSpace = Vector3.new(0, 2.2, 0),
+				}, playerGui)
+				make("TextLabel", {
+					Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, TextColor3 = WHITE,
+					TextStrokeTransparency = 0, TextSize = 10, Font = Enum.Font.GothamBold,
+				}, board)
+				labels[other] = board
+			end
+			board.Adornee, board.Enabled = head, true
+			local text = "HP " .. math.floor(hum.Health)
+			if myRoot then
+				text ..= " | " .. math.floor((head.Position - myRoot.Position).Magnitude) .. " studs"
+			end
+			board:FindFirstChildOfClass("TextLabel").Text = text
+		end
+	end)
+end
 
 local numberCommands = {
 	speed = { 10000, function(n)
@@ -723,11 +822,11 @@ local textCommands = {
 
 
 local names = {
-	"fly", "help", "noclip", "speed", "goto", "tpwalk", "settings", "maincmd", "cmdmn1", "cmdmn2",
+	"fly", "help", "noclip", "speed", "goto", "tpwalk", "maincmd", "cmdmn1", "cmdmn2",
 	"ucmd", "unfly", "unnoclip", "untpwalk", "jump", "gravity", "spin", "unspin", "infjump",
 	"uninfjump", "tweengoto", "view", "unview", "tocam", "fov", "zoom", "fullbright",
 	"unfullbright", "day", "night", "fpsboost", "sit", "reset", "refresh", "equiptools",
-	"rejoin", "fps", "ping", "prefix", "cmdcount", "unhelp",
+	"rejoin", "fps", "ping", "prefix", "cmdcount", "unhelp", "playerinfo", "unplayerinfo",
 }
 local commands
 commands = {
@@ -798,10 +897,63 @@ commands = {
 		for _, window in sideWindows do vanish(window) end
 		vanish(ucmdWindow)
 	end,
-	settings = function() openWindow(settingsWindow) end,
+	playerinfo = showPlayerInfo,
+	unplayerinfo = hidePlayerInfo,
 	cmdcount = function() notify("Commands: " .. #names) end,
 }
 commands.help = commands.maincmd
+
+-- instant ProximityPrompts (only on your screen)
+local prompts = {}
+commands.prox = function()
+	for _, obj in workspace:GetDescendants() do
+		if obj:IsA("ProximityPrompt") then
+			prompts[obj] = prompts[obj] or obj.HoldDuration
+			obj.HoldDuration = 0
+		end
+	end
+	notify("Prompts are instant")
+end
+commands.unprox = function()
+	for obj, duration in prompts do obj.HoldDuration = duration end
+	table.clear(prompts)
+end
+
+-- click-to-teleport tool
+commands.tptool = function()
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not backpack or backpack:FindFirstChild("TP Tool") then return end
+	local tool = make("Tool", { Name = "TP Tool", RequiresHandle = false }, backpack)
+	tool.Activated:Connect(function()
+		local char, mouse = getChar(), player:GetMouse()
+		if char and mouse.Target then
+			char:PivotTo(CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0)))
+		end
+	end)
+end
+
+-- speedometer
+local speedConn = nil
+commands.spdmtr = function()
+	if speedConn then return end
+	appear(info)
+	speedConn = RunService.Heartbeat:Connect(function()
+		local _, _, root = getChar()
+		if root then
+			info.Text = "Speed: " .. math.floor(root.AssemblyLinearVelocity.Magnitude) .. " studs/s"
+			info.Visible = true
+		end
+	end)
+end
+commands.unspdmtr = function()
+	if speedConn then speedConn:Disconnect() end
+	speedConn = nil
+	vanish(info)
+end
+
+for _, name in { "prox", "unprox", "tptool", "spdmtr", "unspdmtr" } do
+	table.insert(names, name)
+end
 
 gui.Destroying:Connect(function()
 	stopFly()
@@ -812,6 +964,7 @@ gui.Destroying:Connect(function()
 	jumpConn:Disconnect()
 	respawnConn:Disconnect()
 	unfullbright()
+	hidePlayerInfo()
 end)
 
 -- ===== ANIMATION =====
@@ -867,7 +1020,7 @@ local aliases = {
 	nc = "noclip", unnc = "unnoclip", ws = "speed", jp = "jump", grav = "gravity",
 	ij = "infjump", unij = "uninfjump", fb = "fullbright", unfb = "unfullbright",
 	rj = "rejoin", re = "refresh", rs = "reset", et = "equiptools",
-	st = "settings", mc = "maincmd", c1 = "cmdmn1", c2 = "cmdmn2", uc = "ucmd",
+	fly1 = "fly", fly2 = "fly", hp = "playerinfo", unhp = "unplayerinfo", mc = "maincmd", c1 = "cmdmn1", c2 = "cmdmn2", uc = "ucmd",
 }
 
 local function normalize(text)
@@ -895,6 +1048,7 @@ local function run(text)
 	else
 		return
 	end
+	showUsed(value == "" and name or (name .. " " .. value))
 	closeField()
 end
 
