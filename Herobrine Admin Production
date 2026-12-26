@@ -12,7 +12,7 @@ local DARK_GRAY = Color3.fromRGB(55, 55, 55)
 local SIZE, FLY_SIZE, MAX_TRAIL = 28, 40, 300
 local FIELD_Y, CLEAR_DELAY = 0.42, 2
 
-local settings_ = { prefix = ";", autoClear = true, keepStats = false }
+local settings_ = { prefix = ";", autoClear = true, keepStats = false, particles = true }
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 while playerGui:FindFirstChild("HA") do playerGui.HA:Destroy() end
@@ -88,9 +88,87 @@ local circle = make("TextButton", {
 style(circle, UDim.new(1, 0))
 local scale = make("UIScale", {}, circle)
 
+-- ===== PARTICLE FX: 500 particles, 2x2 =====
+
+local effects = {}
+
+local function rectOf(obj)
+	local origin, area = Vector2.zero, gui.AbsoluteSize
+	if obj.Parent ~= gui then origin, area = rectOf(obj.Parent) end
+	local p, sz = obj.Position, obj.Size
+	local size = Vector2.new(sz.X.Scale * area.X + sz.X.Offset, sz.Y.Scale * area.Y + sz.Y.Offset)
+	local pos = origin + Vector2.new(p.X.Scale * area.X + p.X.Offset, p.Y.Scale * area.Y + p.Y.Offset)
+	return pos - size * obj.AnchorPoint, size
+end
+
+local function stopEffect(obj)
+	local e = effects[obj]
+	if not e then return end
+	effects[obj] = nil
+	e.conn:Disconnect()
+	e.folder:Destroy()
+end
+
+local function playEffect(obj, opening, done)
+	local corner, size = rectOf(obj)
+	local home = Vector2.new(circle.Position.X.Offset, circle.Position.Y.Offset)
+	local folder = make("Folder", {}, gui)
+	local list = {}
+	for x = 0, 24 do
+		for y = 0, 19 do -- 25 x 20 = 500
+			local point = corner + size * Vector2.new(x / 24, y / 19)
+			local from = opening and home or point
+			table.insert(list, {
+				from = from, to = opening and point or home, delay = math.random() * 0.2,
+				f = make("Frame", {
+					Size = UDim2.fromOffset(2, 2), Position = UDim2.fromOffset(from.X, from.Y),
+					BackgroundColor3 = BLACK, BorderSizePixel = 0, ZIndex = 20,
+				}, folder),
+			})
+		end
+	end
+	local t = 0
+	local e = { folder = folder, opening = opening }
+	effects[obj] = e
+	e.conn = RunService.RenderStepped:Connect(function(dt)
+		t += dt
+		for _, p in list do
+			local a = math.clamp((t - p.delay) / 0.45, 0, 1)
+			local point = p.from:Lerp(p.to, a * a * (3 - 2 * a))
+			p.f.Position = UDim2.fromOffset(point.X, point.Y)
+		end
+		if t >= 0.65 then
+			stopEffect(obj)
+			if done then done() end
+		end
+	end)
+end
+
+local function isShown(obj)
+	local e = effects[obj]
+	return obj.Visible or (e ~= nil and e.opening)
+end
+
+local function appear(obj, done)
+	if isShown(obj) then return end
+	stopEffect(obj)
+	local function show()
+		obj.Visible = true
+		if done then done() end
+	end
+	if settings_.particles then playEffect(obj, true, show) else show() end
+end
+
+local function vanish(obj)
+	if not isShown(obj) then return end
+	stopEffect(obj)
+	obj.Visible = false
+	if settings_.particles then playEffect(obj, false) end
+end
+
 -- ===== WINDOWS =====
 
--- окно с заголовком, крестиком и перетаскиванием за заголовок
+-- window with a title, a close button and dragging by the title
 local function makeWindow(title, width, height)
 	local screen = gui.AbsoluteSize
 	local window = make("Frame", {
@@ -109,7 +187,7 @@ local function makeWindow(title, width, height)
 		Position = UDim2.new(1, -30, 0, 2), Size = UDim2.fromOffset(26, 26),
 		BackgroundTransparency = 1, Text = "X", TextColor3 = WHITE, TextSize = 15, ZIndex = 2,
 	}, window)
-	close.Activated:Connect(function() window.Visible = false end)
+	close.Activated:Connect(function() vanish(window) end)
 
 	local dragging, from, origin
 	header.InputBegan:Connect(function(i)
@@ -131,49 +209,111 @@ local function makeWindow(title, width, height)
 	return window
 end
 
-local helpWindow = makeWindow("Commands", 200, 220)
-helpWindow.AnchorPoint = Vector2.new(1, 0.5)
-helpWindow.Position = UDim2.new(1, -8, 0.45, 0)
-
-local helpLines = {
+local mainLines = {
+	"MainCmd / help", "CmdMn1", "CmdMn2", "Ucmd", "unhelp", "settings",
 	"fly / unfly", "noclip / unnoclip", "speed N", "jump N", "gravity N",
 	"tpwalk N / untpwalk", "spin N / unspin", "infjump / uninfjump",
-	"goto имя", "tweengoto имя", "view имя / unview", "tocam",
+	"goto name", "tweengoto name", "view name / unview", "tocam",
 	"fov N", "zoom N", "fullbright / unfullbright", "day / night", "fpsboost",
 	"sit", "reset", "refresh", "equiptools", "rejoin",
-	"fps", "ping", "prefix знак", "settings", "cmdcount", "help / cmds",
+	"fps", "ping", "prefix symbol", "cmdcount",
 }
 
-local scroll = make("ScrollingFrame", {
-	Position = UDim2.fromOffset(10, 32), Size = UDim2.new(1, -46, 1, -40),
-	BackgroundTransparency = 1, BorderSizePixel = 0, Active = true,
-	ScrollingDirection = Enum.ScrollingDirection.Y,
-	ScrollBarThickness = 6, ScrollBarImageColor3 = WHITE,
-	CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-}, helpWindow)
-make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, scroll)
+-- commands for the URL lists go here: name = function() ... end
+local url1, url2 = {}, {}
 
-for n, line in helpLines do
-	make("TextLabel", {
-		Size = UDim2.new(1, -10, 0, 22), LayoutOrder = n,
-		BackgroundTransparency = 1, Text = line, TextColor3 = WHITE, TextSize = 14,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, scroll)
+local function rightSide(window)
+	window.AnchorPoint = Vector2.new(1, 0.5)
+	window.Position = UDim2.new(1, -8, 0.45, 0)
 end
 
-local function scrollBy(step)
-	local max = math.max(scroll.AbsoluteCanvasSize.Y - scroll.AbsoluteWindowSize.Y, 0)
-	scroll.CanvasPosition = Vector2.new(0, math.clamp(scroll.CanvasPosition.Y + step, 0, max))
+local function makeScroll(window)
+	local scroll = make("ScrollingFrame", {
+		Position = UDim2.fromOffset(10, 32), Size = UDim2.new(1, -16, 1, -40),
+		BackgroundTransparency = 1, BorderSizePixel = 0, Active = true,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ScrollBarThickness = 6, ScrollBarImageColor3 = WHITE,
+		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	}, window)
+	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }, scroll)
+	return scroll
 end
 
-for _, data in { { "▲", -66, UDim2.new(1, -32, 0, 34) }, { "▼", 66, UDim2.new(1, -32, 1, -36) } } do
-	local button = make("TextButton", {
-		Position = data[3], Size = UDim2.fromOffset(26, 26), BackgroundColor3 = DARK_GRAY,
-		Text = data[1], TextColor3 = WHITE, TextSize = 14,
-	}, helpWindow)
-	style(button, UDim.new(0, 6))
-	button.Activated:Connect(function() scrollBy(data[2]) end)
+local function makeList(title, lines)
+	local window = makeWindow(title, 200, 220)
+	rightSide(window)
+	local scroll = makeScroll(window)
+	for n, line in lines do
+		make("TextLabel", {
+			Size = UDim2.new(1, -10, 0, 22), LayoutOrder = n,
+			BackgroundTransparency = 1, Text = line, TextColor3 = WHITE, TextSize = 14,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}, scroll)
+	end
+	return window
 end
+
+local function namesOf(list)
+	local result = {}
+	for name in list do table.insert(result, name) end
+	table.sort(result)
+	if #result == 0 then result[1] = "No commands yet" end
+	return result
+end
+
+local mainWindow = makeList("MainCmd", mainLines)
+local url1Window = makeList("CmdMn1 (URL 1)", namesOf(url1))
+local url2Window = makeList("CmdMn2 (URL 2)", namesOf(url2))
+local sideWindows = { mainWindow, url1Window, url2Window }
+
+local function openWindow(window)
+	for _, other in sideWindows do
+		if other ~= window then vanish(other) end
+	end
+	appear(window)
+end
+
+-- ===== UCMD WINDOW =====
+
+local ucmdWindow = makeWindow("Ucmd: URL 1", 200, 110)
+ucmdWindow.AnchorPoint = Vector2.new(0, 0.5)
+ucmdWindow.Position = UDim2.new(0, 8, 0.45, 0)
+
+local ucmdBox = make("TextBox", {
+	Position = UDim2.fromOffset(10, 36), Size = UDim2.new(1, -20, 0, 30),
+	BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 14,
+	Text = "", PlaceholderText = "command / cmds 2", ClearTextOnFocus = false,
+}, ucmdWindow)
+style(ucmdBox, UDim.new(0, 6))
+
+local ucmdStatus = make("TextLabel", {
+	Position = UDim2.fromOffset(10, 72), Size = UDim2.new(1, -20, 0, 30),
+	BackgroundTransparency = 1, TextColor3 = WHITE, TextSize = 12, TextWrapped = true,
+	Text = "cmds 1 / cmds 2",
+}, ucmdWindow)
+
+local urlMode = 1
+
+ucmdBox.FocusLost:Connect(function(enterPressed)
+	if not enterPressed then return end
+	local text = ucmdBox.Text:lower():match("^%s*(.-)%s*$")
+	ucmdBox.Text = ""
+	local page = text:match("^cmds%s*([12])$")
+	if page then
+		urlMode = tonumber(page)
+		ucmdWindow:FindFirstChildOfClass("TextLabel").Text = "Ucmd: URL " .. page
+		ucmdStatus.Text = "Mode: URL " .. page
+		openWindow(urlMode == 1 and url1Window or url2Window)
+		return
+	end
+	local action = (urlMode == 1 and url1 or url2)[text]
+	if action then
+		action()
+		ucmdStatus.Text = "Done: " .. text
+	else
+		ucmdStatus.Text = "Unknown command in URL " .. urlMode
+	end
+end)
 
 -- ===== FLY =====
 
@@ -212,7 +352,8 @@ plus.InputBegan:Connect(beginPanelDrag)
 local flySpeed, flying = 50, nil
 
 plus.Activated:Connect(function()
-	if not panelMoved then speedBox.Visible = not speedBox.Visible end
+	if panelMoved then return end
+	if isShown(speedBox) then vanish(speedBox) else appear(speedBox) end
 end)
 
 speedBox.FocusLost:Connect(function()
@@ -327,9 +468,10 @@ local infoId = 0
 local function notify(text)
 	infoId += 1
 	local id = infoId
-	info.Text, info.Visible = text, true
+	info.Text = text
+	appear(info)
 	task.delay(3, function()
-		if id == infoId then info.Visible = false end
+		if id == infoId then vanish(info) end
 	end)
 end
 
@@ -346,7 +488,7 @@ local function findPlayer(name)
 			return other
 		end
 	end
-	notify("Игрок не найден")
+	notify("Player not found")
 	return nil
 end
 
@@ -380,7 +522,7 @@ local function fpsboost()
 			obj.Enabled = false
 		end
 	end
-	notify("Эффекты выключены")
+	notify("Effects disabled")
 end
 
 local infJump = false
@@ -406,28 +548,56 @@ end)
 
 -- ===== SETTINGS WINDOW =====
 
-local settingsWindow = makeWindow("Settings", 250, 200)
+local settingsWindow = makeWindow("Settings", 250, 260)
+rightSide(settingsWindow)
+table.insert(sideWindows, settingsWindow)
+local settingsList = makeScroll(settingsWindow)
+local rowCount = 0
 
-local function row(n, label, class, props)
-	local y = 34 + (n - 1) * 32
+local function row(label, class, text)
+	rowCount += 1
+	local holder = make("Frame", {
+		Size = UDim2.new(1, -10, 0, 28), BackgroundTransparency = 1, LayoutOrder = rowCount,
+	}, settingsList)
 	make("TextLabel", {
-		Position = UDim2.fromOffset(12, y), Size = UDim2.new(0.6, -12, 0, 26),
+		Position = UDim2.fromOffset(2, 0), Size = UDim2.new(0.6, -4, 1, 0),
 		BackgroundTransparency = 1, Text = label, TextColor3 = WHITE, TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Left,
-	}, settingsWindow)
+	}, holder)
 	local control = make(class, {
-		Position = UDim2.new(0.6, 0, 0, y), Size = UDim2.new(0.4, -12, 0, 26),
-		BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 13,
-	}, settingsWindow)
-	for k, v in props do control[k] = v end
+		Position = UDim2.new(0.6, 0, 0, 1), Size = UDim2.new(0.4, -2, 1, -2),
+		BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 13, Text = text,
+	}, holder)
 	style(control, UDim.new(0, 6))
 	return control
 end
 
-local prefixBox = row(1, "Prefix", "TextBox", { Text = settings_.prefix, ClearTextOnFocus = false })
-local flyBox = row(2, "Fly speed", "TextBox", { Text = tostring(flySpeed), ClearTextOnFocus = false })
-local clearButton = row(3, "Автоочистка ввода", "TextButton", { Text = "ON" })
-local keepButton = row(4, "Speed после смерти", "TextButton", { Text = "OFF" })
+local function numberRow(label, default, min, max, apply)
+	local box = row(label, "TextBox", tostring(default))
+	box.ClearTextOnFocus = false
+	local value = default
+	local function set(n)
+		value = math.clamp(n, min, max)
+		box.Text = tostring(value)
+		apply(value)
+	end
+	box.FocusLost:Connect(function() set(tonumber(box.Text) or value) end)
+	return function() set(default) end, box
+end
+
+local function toggleRow(label, key)
+	local button = row(label, "TextButton", "")
+	local function refreshText() button.Text = settings_[key] and "ON" or "OFF" end
+	button.Activated:Connect(function()
+		settings_[key] = not settings_[key]
+		refreshText()
+	end)
+	refreshText()
+	return refreshText
+end
+
+local prefixBox = row("Prefix", "TextBox", settings_.prefix)
+prefixBox.ClearTextOnFocus = false
 
 local function setPrefix(value)
 	value = value:gsub("%s", "")
@@ -435,28 +605,60 @@ local function setPrefix(value)
 		settings_.prefix = value
 		notify("Prefix: " .. value)
 	else
-		notify("Нужен один знак, не буква и не /")
+		notify("Use one symbol, not a letter or /")
 	end
 	prefixBox.Text = settings_.prefix
 end
 
-prefixBox.FocusLost:Connect(function() setPrefix(prefixBox.Text) end)
-
-flyBox.FocusLost:Connect(function()
-	local n = tonumber(flyBox.Text)
-	if n then flySpeed = math.clamp(n, 1, 10000) end
-	flyBox.Text = tostring(flySpeed)
-	speedBox.Text = tostring(flySpeed)
+prefixBox.FocusLost:Connect(function()
+	if prefixBox.Text ~= settings_.prefix then setPrefix(prefixBox.Text) end
 end)
 
-clearButton.Activated:Connect(function()
-	settings_.autoClear = not settings_.autoClear
-	clearButton.Text = settings_.autoClear and "ON" or "OFF"
-end)
+local resets = {}
+local function addNumber(...)
+	local reset, box = numberRow(...)
+	table.insert(resets, reset)
+	return box
+end
 
-keepButton.Activated:Connect(function()
-	settings_.keepStats = not settings_.keepStats
-	keepButton.Text = settings_.keepStats and "ON" or "OFF"
+addNumber("Walk speed", 16, 0, 10000, function(n)
+	wantedSpeed = n
+	local _, hum = getChar()
+	if hum then hum.WalkSpeed = n end
+end)
+addNumber("Jump power", 50, 0, 10000, function(n)
+	wantedJump = n
+	local _, hum = getChar()
+	if hum then
+		hum.UseJumpPower = true
+		hum.JumpPower = n
+	end
+end)
+addNumber("Gravity", math.floor(workspace.Gravity), 0, 10000, function(n) workspace.Gravity = n end)
+local flyBox = addNumber("Fly speed", flySpeed, 1, 10000, function(n)
+	flySpeed = n
+	speedBox.Text = tostring(n)
+end)
+speedBox.FocusLost:Connect(function() flyBox.Text = tostring(flySpeed) end)
+addNumber("TP walk speed", 0, 0, 1000000, function(n) tpSpeed = n end)
+addNumber("Field of view", 70, 1, 120, function(n) workspace.CurrentCamera.FieldOfView = n end)
+addNumber("Max zoom", math.floor(player.CameraMaxZoomDistance), 1, 10000, function(n)
+	player.CameraMaxZoomDistance = n
+end)
+addNumber("Clock time", math.floor(Lighting.ClockTime), 0, 24, function(n) Lighting.ClockTime = n end)
+
+local refreshers = {
+	toggleRow("Particles", "particles"),
+	toggleRow("Auto clear input", "autoClear"),
+	toggleRow("Keep speed/jump", "keepStats"),
+}
+
+row("All settings", "TextButton", "Reset").Activated:Connect(function()
+	for _, reset in resets do reset() end
+	settings_.prefix, settings_.particles = ";", true
+	settings_.autoClear, settings_.keepStats = true, false
+	prefixBox.Text = ";"
+	for _, refreshText in refreshers do refreshText() end
 end)
 
 local numberCommands = {
@@ -508,15 +710,14 @@ local textCommands = {
 	prefix = setPrefix,
 }
 
-local helpCount = #helpLines
-local openHelp, closeHelp
 
 local commands
 commands = {
-	fly = function() flyButton.Visible = true end,
+	fly = function() appear(flyButton) end,
 	unfly = function()
 		stopFly()
-		flyButton.Visible = false
+		vanish(speedBox)
+		vanish(flyButton)
 	end,
 	noclip = noclip,
 	unnoclip = clip,
@@ -572,12 +773,18 @@ commands = {
 	rejoin = function()
 		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
 	end,
-	help = function() openHelp() end,
-	unhelp = function() closeHelp() end,
-	settings = function() settingsWindow.Visible = true end,
-	cmdcount = function() notify("Строк в help: " .. helpCount) end,
+	maincmd = function() openWindow(mainWindow) end,
+	cmdmn1 = function() openWindow(url1Window) end,
+	cmdmn2 = function() openWindow(url2Window) end,
+	ucmd = function() appear(ucmdWindow) end,
+	unhelp = function()
+		for _, window in sideWindows do vanish(window) end
+		vanish(ucmdWindow)
+	end,
+	settings = function() openWindow(settingsWindow) end,
+	cmdcount = function() notify("Commands in MainCmd: " .. #mainLines) end,
 }
-commands.cmds = commands.help
+commands.help = commands.maincmd
 
 gui.Destroying:Connect(function()
 	stopFly()
@@ -606,60 +813,6 @@ end
 
 local busy = false
 
--- ===== HELP ANIMATION: 800 частиц 2x2 из круга =====
-
-local helpConn, helpParticles = nil, {}
-
-local function stopHelpAnimation()
-	if helpConn then helpConn:Disconnect() end
-	helpConn = nil
-	for _, p in helpParticles do p.f:Destroy() end
-	table.clear(helpParticles)
-end
-
-closeHelp = function()
-	stopHelpAnimation()
-	helpWindow.Visible = false
-end
-
-openHelp = function()
-	if helpConn or helpWindow.Visible then return end
-	scroll.CanvasPosition = Vector2.zero
-
-	local screen = gui.AbsoluteSize
-	local size = Vector2.new(helpWindow.Size.X.Offset, helpWindow.Size.Y.Offset)
-	local pos, anchor = helpWindow.Position, helpWindow.AnchorPoint
-	local corner = Vector2.new(pos.X.Scale * screen.X + pos.X.Offset, pos.Y.Scale * screen.Y + pos.Y.Offset)
-		- size * anchor
-	local from = circlePos()
-
-	for x = 0, 31 do
-		for y = 0, 24 do -- 32 x 25 = 800
-			table.insert(helpParticles, {
-				f = particle(from, 2),
-				to = corner + size * Vector2.new(x / 31, y / 24),
-				delay = math.random() * 0.3,
-			})
-		end
-	end
-
-	local t = 0
-	helpConn = RunService.RenderStepped:Connect(function(dt)
-		t += dt
-		for _, p in helpParticles do
-			local a = math.clamp((t - p.delay) / 0.55, 0, 1)
-			local point = from:Lerp(p.to, 1 - (1 - a) ^ 3)
-			p.f.Position = UDim2.fromOffset(point.X, point.Y)
-		end
-		if t >= 0.9 then
-			stopHelpAnimation()
-			helpWindow.Visible = true
-		end
-	end)
-end
-
-helpWindow:FindFirstChildOfClass("TextButton").Activated:Connect(closeHelp)
-
 local function gather(list, done)
 	busy = true
 	local target, t = circlePos(), 0
@@ -682,20 +835,11 @@ local function gather(list, done)
 end
 
 local function closeField()
-	if busy or not field.Visible then return end
-	field.Visible = false
+	if not isShown(field) then return end
 	blocker.Visible = false
 	input:ReleaseFocus()
-
-	local start = gui.AbsoluteSize * Vector2.new(0.5, FIELD_Y) - fieldSize / 2
-	local list = {}
-	for x = 0, 29 do
-		for y = 0, 25 do
-			local from = start + fieldSize * Vector2.new(x / 29, y / 25)
-			table.insert(list, { f = particle(from, 2), from = from, delay = math.random() * 0.25 })
-		end
-	end
-	gather(list, function() circle.Visible = true end)
+	circle.Visible = true
+	vanish(field)
 end
 
 blocker.Activated:Connect(closeField)
@@ -703,7 +847,7 @@ blocker.Activated:Connect(closeField)
 local function run(text)
 	text = text:lower():match("^%s*(.-)%s*$")
 	if text:sub(1, 1) == settings_.prefix then text = text:sub(2) end
-	local name, value = text:match("^(%a+)%s*(.*)$")
+	local name, value = text:match("^(%a+%d?)%s*(.*)$")
 	if not name then return end
 
 	if numberCommands[name] then
@@ -720,7 +864,7 @@ local function run(text)
 	closeField()
 end
 
--- команды через чат: ;help
+-- chat commands: ;help
 TextChatService.SendingMessage:Connect(function(message)
 	if gui.Parent and message.Text:sub(1, 1) == settings_.prefix then run(message.Text) end
 end)
@@ -735,10 +879,11 @@ end)
 -- ===== SUGGESTIONS =====
 
 local names = {
-	"fly", "help", "noclip", "speed", "goto", "tpwalk", "settings", "unfly", "unnoclip", "untpwalk",
-	"jump", "gravity", "spin", "unspin", "infjump", "uninfjump", "tweengoto", "view", "unview", "tocam",
-	"fov", "zoom", "fullbright", "unfullbright", "day", "night", "fpsboost", "sit", "reset", "refresh",
-	"equiptools", "rejoin", "fps", "ping", "prefix", "cmdcount", "cmds", "unhelp",
+	"fly", "help", "noclip", "speed", "goto", "tpwalk", "settings", "maincmd", "cmdmn1", "cmdmn2",
+	"ucmd", "unfly", "unnoclip", "untpwalk", "jump", "gravity", "spin", "unspin", "infjump",
+	"uninfjump", "tweengoto", "view", "unview", "tocam", "fov", "zoom", "fullbright",
+	"unfullbright", "day", "night", "fpsboost", "sit", "reset", "refresh", "equiptools",
+	"rejoin", "fps", "ping", "prefix", "cmdcount", "unhelp",
 }
 local hints = {}
 
@@ -765,7 +910,7 @@ for n = 1, 3 do
 end
 
 local function updateHints()
-	local typed = input.Text:lower():match("^%s*(%a*)")
+	local typed = input.Text:lower():match("^%s*(%a*%d?)")
 	local found = 0
 	for _, name in names do
 		if found < 3 and name:sub(1, #typed) == typed then
@@ -862,10 +1007,7 @@ UIS.InputEnded:Connect(function(i)
 	else
 		circle.Visible = false
 		blocker.Visible = true
-		field.Visible = true
-		task.defer(function()
-			input:CaptureFocus()
-		end)
+		appear(field, function() input:CaptureFocus() end)
 	end
 end)
 -- END
