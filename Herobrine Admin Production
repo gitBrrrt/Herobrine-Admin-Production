@@ -15,7 +15,7 @@ local FIELD_Y, CLEAR_DELAY = 0.42, 2
 local settings_ = { prefix = ";", autoClear = true, keepStats = false }
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-while playerGui:FindFirstChild("HAP") do playerGui.HA:Destroy() end
+while playerGui:FindFirstChild("HA") do playerGui.HA:Destroy() end
 
 local function make(class, props, parent)
 	local obj = Instance.new(class)
@@ -25,8 +25,9 @@ local function make(class, props, parent)
 end
 
 local gui = make("ScreenGui", {
-	Name = "HAP", ResetOnSpawn = false, IgnoreGuiInset = true,
+	Name = "HA", ResetOnSpawn = false, IgnoreGuiInset = true,
 	DisplayOrder = 100, AutoLocalize = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 }, playerGui)
 while gui.AbsoluteSize.X == 0 do task.wait() end
 
@@ -130,7 +131,9 @@ local function makeWindow(title, width, height)
 	return window
 end
 
-local helpWindow = makeWindow("Commands", 250, 300)
+local helpWindow = makeWindow("Commands", 200, 220)
+helpWindow.AnchorPoint = Vector2.new(1, 0.5)
+helpWindow.Position = UDim2.new(1, -8, 0.45, 0)
 
 local helpLines = {
 	"fly / unfly", "noclip / unnoclip", "speed N", "jump N", "gravity N",
@@ -506,6 +509,7 @@ local textCommands = {
 }
 
 local helpCount = #helpLines
+local openHelp, closeHelp
 
 local commands
 commands = {
@@ -568,11 +572,8 @@ commands = {
 	rejoin = function()
 		TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
 	end,
-	help = function()
-		scroll.CanvasPosition = Vector2.zero
-		helpWindow.Visible = true
-	end,
-	unhelp = function() helpWindow.Visible = false end,
+	help = function() openHelp() end,
+	unhelp = function() closeHelp() end,
 	settings = function() settingsWindow.Visible = true end,
 	cmdcount = function() notify("Строк в help: " .. helpCount) end,
 }
@@ -604,6 +605,60 @@ local function circlePos()
 end
 
 local busy = false
+
+-- ===== HELP ANIMATION: 800 частиц 2x2 из круга =====
+
+local helpConn, helpParticles = nil, {}
+
+local function stopHelpAnimation()
+	if helpConn then helpConn:Disconnect() end
+	helpConn = nil
+	for _, p in helpParticles do p.f:Destroy() end
+	table.clear(helpParticles)
+end
+
+closeHelp = function()
+	stopHelpAnimation()
+	helpWindow.Visible = false
+end
+
+openHelp = function()
+	if helpConn or helpWindow.Visible then return end
+	scroll.CanvasPosition = Vector2.zero
+
+	local screen = gui.AbsoluteSize
+	local size = Vector2.new(helpWindow.Size.X.Offset, helpWindow.Size.Y.Offset)
+	local pos, anchor = helpWindow.Position, helpWindow.AnchorPoint
+	local corner = Vector2.new(pos.X.Scale * screen.X + pos.X.Offset, pos.Y.Scale * screen.Y + pos.Y.Offset)
+		- size * anchor
+	local from = circlePos()
+
+	for x = 0, 31 do
+		for y = 0, 24 do -- 32 x 25 = 800
+			table.insert(helpParticles, {
+				f = particle(from, 2),
+				to = corner + size * Vector2.new(x / 31, y / 24),
+				delay = math.random() * 0.3,
+			})
+		end
+	end
+
+	local t = 0
+	helpConn = RunService.RenderStepped:Connect(function(dt)
+		t += dt
+		for _, p in helpParticles do
+			local a = math.clamp((t - p.delay) / 0.55, 0, 1)
+			local point = from:Lerp(p.to, 1 - (1 - a) ^ 3)
+			p.f.Position = UDim2.fromOffset(point.X, point.Y)
+		end
+		if t >= 0.9 then
+			stopHelpAnimation()
+			helpWindow.Visible = true
+		end
+	end)
+end
+
+helpWindow:FindFirstChildOfClass("TextButton").Activated:Connect(closeHelp)
 
 local function gather(list, done)
 	busy = true
