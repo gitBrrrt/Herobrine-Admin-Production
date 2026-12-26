@@ -228,20 +228,16 @@ local url1, url2 = {}, {}
 
 local openFly -- set after the fly button is created
 url1.fly2 = function() openFly() end
+url1.bp4 = function() openBp4() end
 url2.fly1 = function() openFly() end
 
--- link commands come from HerobrineUrlServer
-local urlRemote = game:GetService("ReplicatedStorage"):WaitForChild("HA_Url", 3)
-if urlRemote then
-	for page, list in { url1, url2 } do
-		for _, name in urlRemote:InvokeServer(page) or {} do
-			list[name] = function()
-				local _, message = urlRemote:InvokeServer(page, name)
-				return message
-			end
-		end
-	end
-end
+-- ===== URL 1 COMMANDS =====
+local URLS = {
+	{ -- URL 1
+		bp4 = "https://raw.githubusercontent.com/gitBrrrt/Herobrine-FE-Chat-Universal/refs/heads/main/Herobrine-FE-Chat-Universal",
+		cmd2 = "ССЫЛКА",
+	},
+-- ===== URL 2 COMMANDS =====
 
 local function rightSide(window)
 	window.AnchorPoint = Vector2.new(1, 0.5)
