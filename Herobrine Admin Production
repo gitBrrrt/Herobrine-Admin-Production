@@ -240,96 +240,100 @@ local function loadRemote(url, name)
 end
 
 -- ===== URL 1 Commands =====
-url1.bp4 = function()
-	return loadRemote("https://raw.githubusercontent.com/gitBrrrt/Herobrine-FE-Chat-Universal/refs/heads/main/Herobrine-FE-Chat-Universal", "bp4")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.bp5 = function()
-	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/Shashlik%20Bring%20Parts%20V2", "bp5")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.bp6 = function()
-	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/AKBringPartsOld", "bp6")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.bp7 = function()
-	return loadRemote("https://pastebin.com/raw/bbBracWG", "bp7")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.bp8 = function()
-	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/Hurricane.lua", "bp8")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.bp9 = function()
-	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/AKBringPartsNew", "bp9")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.tptool = function()
-	return loadRemote("https://raw.githubusercontent.com/sovetskii-shashlik/Tptool/refs/heads/main/Tptool", "tptool")
+url1.t = function()
+	return loadRemote("", "")
 end
 
-url1.esp = function()
-	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/esp.lua", "esp")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.fly2 = function()
-	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/FlyGui", "fly2")
+url1.f = function()
+	return loadRemote("", "")
 end
 
-url1.fling = function()
-	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/FlingGui", "fling")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.reach = function()
-	return loadRemote("https://raw.githubusercontent.com/wuxuin/Reach-sword/refs/heads/main/Reach%20sword", "reach")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.reach2 = function()
-	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/reach.lua", "reach2")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.dex = function()
-	return loadRemote("https://raw.githubusercontent.com/infyiff/backup/main/dex.lua", "dex")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.darkdex = function()
-	return loadRemote("https://raw.githubusercontent.com/Babyhamsta/RBLX_Scripts/main/Universal/BypassedDarkDexV3.lua", "darkdex")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.sspy = function()
-	return loadRemote("https://github.com/exxtremestuffs/SimpleSpySource/raw/master/SimpleSpy.lua", "sspy")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.sspyV3 = function()
-	return loadRemote("https://raw.githubusercontent.com/infyiff/backup/main/SimpleSpyV3/main.lua", "sspyV3")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.hydroxide = function()
-	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/hydroxide.lua", "hydroxide")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.aimbot = function()
-	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/ArceusAim.lua", "aimbot")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.hitbox = function()
-	return loadRemote("https://raw.githubusercontent.com/hm5650/Hitblox/refs/heads/main/Hitblox", "hitbox")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.grtool = function()
-	return loadRemote("https://raw.githubusercontent.com/sovetskii-shashlik/GrabTool/refs/heads/main/GrabToolFix", "grtool")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.rtt = function()
-	return loadRemote("https://raw.githubusercontent.com/sovetskii-shashlik/RTT-Tool/refs/heads/main/RTT%20Tool", "rtt")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.bhtool = function()
-	return loadRemote("https://raw.githubusercontent.com/sovetskii-shashlik/Blackhole/refs/heads/main/Blackhole", "bhtool")
+url1. = function()
+	return loadRemote("", "")
 end
 
-url1.chat = function()
-	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/FEChat", "chat")
+url2.hchat = function()
+	return loadRemote("https://raw.githubusercontent.com/gitBrrrt/Herobrine-FE-Chat-Universal/refs/heads/main/Herobrine-FE-Chat-Universal", "hchat")
+end
+
+url2.xbp = function()
+    return loadRemote("https://raw.githubusercontent.com/gitBrrrt/Full-Xero-Bring/refs/heads/main/Full%20Xero%20Bring%20Part", "xbp")
 end
 
 url1.fly1 = function() openFly() end
