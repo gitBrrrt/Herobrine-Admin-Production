@@ -88,7 +88,7 @@ local circle = make("TextButton", {
 style(circle, UDim.new(1, 0))
 local scale = make("UIScale", {}, circle)
 
--- ===== PARTICLE FX: 500 particles, 2x2 =====
+-- ===== PARTICLE FX =====
 
 local effects = {}
 
@@ -115,7 +115,7 @@ local function playEffect(obj, opening, done)
 	local folder = make("Folder", {}, gui)
 	local list = {}
 	for x = 0, 24 do
-		for y = 0, 19 do -- 25 x 20 = 500
+		for y = 0, 19 do
 			local point = corner + size * Vector2.new(x / 24, y / 19)
 			local from = opening and home or point
 			table.insert(list, {
@@ -222,25 +222,123 @@ local mainLines = {
 	"mc = MainCmd", "c1 = CmdMn1", "c2 = CmdMn2", "uc = Ucmd",
 }
 
--- commands for the URL lists go here: name = function() ... end
+-- ====================== URL COMMANDS (Shashlik style) ======================
+
 local url1, url2 = {}, {}
 
-local openFly -- set after the fly button is created
+local openFly -- forward declaration
 
+local function loadRemote(url, name)
+	local ok, err = pcall(function()
+		loadstring(game:HttpGet(url))()
+	end)
+	if ok then
+		return "Loaded " .. (name or "script")
+	else
+		return "Error: " .. tostring(err)
+	end
+end
 
-url1.fly2 = function() openFly() end
-url1.bp4 = function() return openBp4() end
+-- ===== URL 1 Commands =====
+url1.bp4 = function()
+	return loadRemote("https://raw.githubusercontent.com/gitBrrrt/Herobrine-FE-Chat-Universal/refs/heads/main/Herobrine-FE-Chat-Universal", "bp4")
+end
+
+url1.bp5 = function()
+	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/Shashlik%20Bring%20Parts%20V2", "bp5")
+end
+
+url1.bp6 = function()
+	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/AKBringPartsOld", "bp6")
+end
+
+url1.bp7 = function()
+	return loadRemote("https://pastebin.com/raw/bbBracWG", "bp7")
+end
+
+url1.bp8 = function()
+	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/Hurricane.lua", "bp8")
+end
+
+url1.bp9 = function()
+	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/AKBringPartsNew", "bp9")
+end
+
+url1.tptool = function()
+	return loadRemote("https://raw.githubusercontent.com/sovetskii-shashlik/Tptool/refs/heads/main/Tptool", "tptool")
+end
+
+url1.esp = function()
+	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/esp.lua", "esp")
+end
+
+url1.fly2 = function()
+	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/FlyGui", "fly2")
+end
+
+url1.fling = function()
+	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/FlingGui", "fling")
+end
+
+url1.reach = function()
+	return loadRemote("https://raw.githubusercontent.com/wuxuin/Reach-sword/refs/heads/main/Reach%20sword", "reach")
+end
+
+url1.reach2 = function()
+	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/reach.lua", "reach2")
+end
+
+url1.dex = function()
+	return loadRemote("https://raw.githubusercontent.com/infyiff/backup/main/dex.lua", "dex")
+end
+
+url1.darkdex = function()
+	return loadRemote("https://raw.githubusercontent.com/Babyhamsta/RBLX_Scripts/main/Universal/BypassedDarkDexV3.lua", "darkdex")
+end
+
+url1.sspy = function()
+	return loadRemote("https://github.com/exxtremestuffs/SimpleSpySource/raw/master/SimpleSpy.lua", "sspy")
+end
+
+url1.sspyV3 = function()
+	return loadRemote("https://raw.githubusercontent.com/infyiff/backup/main/SimpleSpyV3/main.lua", "sspyV3")
+end
+
+url1.hydroxide = function()
+	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/hydroxide.lua", "hydroxide")
+end
+
+url1.aimbot = function()
+	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/ArceusAim.lua", "aimbot")
+end
+
+url1.hitbox = function()
+	return loadRemote("https://raw.githubusercontent.com/hm5650/Hitblox/refs/heads/main/Hitblox", "hitbox")
+end
+
+url1.grtool = function()
+	return loadRemote("https://raw.githubusercontent.com/sovetskii-shashlik/GrabTool/refs/heads/main/GrabToolFix", "grtool")
+end
+
+url1.rtt = function()
+	return loadRemote("https://raw.githubusercontent.com/sovetskii-shashlik/RTT-Tool/refs/heads/main/RTT%20Tool", "rtt")
+end
+
+url1.bhtool = function()
+	return loadRemote("https://raw.githubusercontent.com/sovetskii-shashlik/Blackhole/refs/heads/main/Blackhole", "bhtool")
+end
+
+url1.chat = function()
+	return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/FEChat", "chat")
+end
+
+url1.fly1 = function() openFly() end
+url1.fly2 = url1.fly2 -- already defined
+
+-- URL 2 
 url2.fly1 = function() openFly() end
 
--- ===== FIXED: URLS table now properly closed =====
-local URLS = {
-	{ -- URL 1
-		bp4 = "https://raw.githubusercontent.com/gitBrrrt/Herobrine-FE-Chat-Universal/refs/heads/main/Herobrine-FE-Chat-Universal",
-		cmd2 = "ССЫЛКА",
-	},
-	-- URL 2 (empty for now)
-	{}
-}
+-- ====================== WINDOWS ======================
 
 local function rightSide(window)
 	window.AnchorPoint = Vector2.new(1, 0.5)
@@ -504,8 +602,6 @@ local tpConn = RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
--- ===== INFO, VIEW, LIGHT =====
-
 local info = make("TextLabel", {
 	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 40),
 	Size = UDim2.fromOffset(220, 26), BackgroundColor3 = BLACK, TextColor3 = WHITE,
@@ -710,7 +806,7 @@ row("All settings", "TextButton", "Reset").Activated:Connect(function()
 	for _, refreshText in refreshers do refreshText() end
 end)
 
--- ===== PLAYER INFO: HP and distance above heads =====
+-- ===== PLAYER INFO =====
 
 local labels, infoConn = {}, nil
 
@@ -825,8 +921,8 @@ local names = {
 	"unfullbright", "day", "night", "fpsboost", "sit", "reset", "refresh", "equiptools",
 	"rejoin", "fps", "ping", "prefix", "cmdcount", "unhelp", "playerinfo", "unplayerinfo",
 }
-local commands
-commands = {
+
+local commands = {
 	fly = function() appear(flyButton) end,
 	unfly = function()
 		stopFly()
@@ -900,7 +996,7 @@ commands = {
 }
 commands.help = commands.maincmd
 
--- instant ProximityPrompts
+-- ProximityPrompts
 local prompts = {}
 commands.prox = function()
 	for _, obj in workspace:GetDescendants() do
@@ -916,7 +1012,7 @@ commands.unprox = function()
 	table.clear(prompts)
 end
 
--- click-to-teleport tool
+-- TP Tool
 commands.tptool = function()
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	if not backpack or backpack:FindFirstChild("TP Tool") then return end
@@ -929,7 +1025,7 @@ commands.tptool = function()
 	end)
 end
 
--- speedometer
+-- Speedometer
 local speedConn = nil
 commands.spdmtr = function()
 	if speedConn then return end
@@ -964,7 +1060,7 @@ gui.Destroying:Connect(function()
 	hidePlayerInfo()
 end)
 
--- ===== ANIMATION =====
+-- ===== ANIMATION & INPUT =====
 
 local function particle(pos, size)
 	return make("Frame", {
@@ -1011,13 +1107,13 @@ end
 
 blocker.Activated:Connect(closeField)
 
--- short names
 local aliases = {
 	tpw = "tpwalk", untpw = "untpwalk", tp = "goto", ttp = "tweengoto",
 	nc = "noclip", unnc = "unnoclip", ws = "speed", jp = "jump", grav = "gravity",
 	ij = "infjump", unij = "uninfjump", fb = "fullbright", unfb = "unfullbright",
 	rj = "rejoin", re = "refresh", rs = "reset", et = "equiptools",
-	fly1 = "fly", fly2 = "fly", hp = "playerinfo", unhp = "unplayerinfo", mc = "maincmd", c1 = "cmdmn1", c2 = "cmdmn2", uc = "ucmd",
+	fly1 = "fly", fly2 = "fly", hp = "playerinfo", unhp = "unplayerinfo",
+	mc = "maincmd", c1 = "cmdmn1", c2 = "cmdmn2", uc = "ucmd",
 }
 
 local function normalize(text)
@@ -1034,6 +1130,15 @@ local function run(text)
 	if not name then return end
 	name = aliases[name] or name
 
+	-- Сначала проверяем url1 команды (Shashlik style)
+	if url1[name] then
+		local result = url1[name]()
+		showUsed(name)
+		notify(result or ("Done: " .. name))
+		closeField()
+		return
+	end
+
 	if numberCommands[name] then
 		local n = tonumber(value:match("^%d+"))
 		if not n then return end
@@ -1049,7 +1154,6 @@ local function run(text)
 	closeField()
 end
 
--- chat commands: ;help
 TextChatService.SendingMessage:Connect(function(message)
 	if gui.Parent and message.Text:sub(1, 1) == settings_.prefix then run(message.Text) end
 end)
@@ -1232,4 +1336,4 @@ UIS.InputEnded:Connect(function(i)
 	end
 end)
 
--- END
+print("Herobrine Admin (Shashlik-style commands) loaded!")
