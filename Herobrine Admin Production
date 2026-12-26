@@ -240,99 +240,11 @@ local function loadRemote(url, name)
 end
 
 -- ===== URL 1 Commands =====
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1.t = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1.f = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url1. = function()
-	return loadRemote("", "")
-end
-
-url2.hchat = function()
+url1.hchat = function()
 	return loadRemote("https://raw.githubusercontent.com/gitBrrrt/Herobrine-FE-Chat-Universal/refs/heads/main/Herobrine-FE-Chat-Universal", "hchat")
 end
 
-url2.xbp = function()
+url1.xbp = function()
     return loadRemote("https://raw.githubusercontent.com/gitBrrrt/Full-Xero-Bring/refs/heads/main/Full%20Xero%20Bring%20Part", "xbp")
 end
 
