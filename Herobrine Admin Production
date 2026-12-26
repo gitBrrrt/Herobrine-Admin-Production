@@ -210,13 +210,17 @@ local function makeWindow(title, width, height)
 end
 
 local mainLines = {
-	"MainCmd / help", "CmdMn1", "CmdMn2", "Ucmd", "unhelp", "settings",
+	"MainCmd / help", "CmdMn1", "CmdMn2", "ucmd 1", "ucmd 2", "unhelp", "settings",
 	"fly / unfly", "noclip / unnoclip", "speed N", "jump N", "gravity N",
 	"tpwalk N / untpwalk", "spin N / unspin", "infjump / uninfjump",
 	"goto name", "tweengoto name", "view name / unview", "tocam",
 	"fov N", "zoom N", "fullbright / unfullbright", "day / night", "fpsboost",
 	"sit", "reset", "refresh", "equiptools", "rejoin",
 	"fps", "ping", "prefix symbol", "cmdcount",
+	"--- short ---", "tpw = tpwalk", "tp = goto", "ttp = tweengoto", "nc = noclip",
+	"ws = speed", "jp = jump", "grav = gravity", "ij = infjump", "fb = fullbright",
+	"rj = rejoin", "re = refresh", "rs = reset", "et = equiptools", "st = settings",
+	"mc = MainCmd", "c1 = CmdMn1", "c2 = CmdMn2", "uc = Ucmd",
 }
 
 -- commands for the URL lists go here: name = function() ... end
@@ -282,28 +286,34 @@ ucmdWindow.Position = UDim2.new(0, 8, 0.45, 0)
 local ucmdBox = make("TextBox", {
 	Position = UDim2.fromOffset(10, 36), Size = UDim2.new(1, -20, 0, 30),
 	BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 14,
-	Text = "", PlaceholderText = "command / cmds 2", ClearTextOnFocus = false,
+	Text = "", PlaceholderText = "command", ClearTextOnFocus = false,
 }, ucmdWindow)
 style(ucmdBox, UDim.new(0, 6))
 
 local ucmdStatus = make("TextLabel", {
 	Position = UDim2.fromOffset(10, 72), Size = UDim2.new(1, -20, 0, 30),
 	BackgroundTransparency = 1, TextColor3 = WHITE, TextSize = 12, TextWrapped = true,
-	Text = "cmds 1 / cmds 2",
+	Text = "",
 }, ucmdWindow)
 
 local urlMode = 1
+
+local function openUcmd(page)
+	urlMode = page
+	ucmdWindow:FindFirstChildOfClass("TextLabel").Text = "Ucmd: URL " .. page
+	ucmdStatus.Text = "cmds " .. page .. " = list of commands"
+	ucmdBox.PlaceholderText = "URL " .. page .. " command"
+	appear(ucmdWindow)
+end
 
 ucmdBox.FocusLost:Connect(function(enterPressed)
 	if not enterPressed then return end
 	local text = ucmdBox.Text:lower():match("^%s*(.-)%s*$")
 	ucmdBox.Text = ""
-	local page = text:match("^cmds%s*([12])$")
+	local page = text == "cmds" and urlMode or tonumber(text:match("^cmds%s*([12])$"))
 	if page then
-		urlMode = tonumber(page)
-		ucmdWindow:FindFirstChildOfClass("TextLabel").Text = "Ucmd: URL " .. page
-		ucmdStatus.Text = "Mode: URL " .. page
-		openWindow(urlMode == 1 and url1Window or url2Window)
+		openWindow(page == 1 and url1Window or url2Window)
+		ucmdStatus.Text = "Commands of URL " .. page
 		return
 	end
 	local action = (urlMode == 1 and url1 or url2)[text]
@@ -708,9 +718,17 @@ local textCommands = {
 		if hum then workspace.CurrentCamera.CameraSubject = hum end
 	end,
 	prefix = setPrefix,
+	ucmd = function(page) openUcmd(page == "2" and 2 or 1) end,
 }
 
 
+local names = {
+	"fly", "help", "noclip", "speed", "goto", "tpwalk", "settings", "maincmd", "cmdmn1", "cmdmn2",
+	"ucmd", "unfly", "unnoclip", "untpwalk", "jump", "gravity", "spin", "unspin", "infjump",
+	"uninfjump", "tweengoto", "view", "unview", "tocam", "fov", "zoom", "fullbright",
+	"unfullbright", "day", "night", "fpsboost", "sit", "reset", "refresh", "equiptools",
+	"rejoin", "fps", "ping", "prefix", "cmdcount", "unhelp",
+}
 local commands
 commands = {
 	fly = function() appear(flyButton) end,
@@ -776,13 +794,12 @@ commands = {
 	maincmd = function() openWindow(mainWindow) end,
 	cmdmn1 = function() openWindow(url1Window) end,
 	cmdmn2 = function() openWindow(url2Window) end,
-	ucmd = function() appear(ucmdWindow) end,
 	unhelp = function()
 		for _, window in sideWindows do vanish(window) end
 		vanish(ucmdWindow)
 	end,
 	settings = function() openWindow(settingsWindow) end,
-	cmdcount = function() notify("Commands in MainCmd: " .. #mainLines) end,
+	cmdcount = function() notify("Commands: " .. #names) end,
 }
 commands.help = commands.maincmd
 
@@ -844,11 +861,28 @@ end
 
 blocker.Activated:Connect(closeField)
 
+-- short names
+local aliases = {
+	tpw = "tpwalk", untpw = "untpwalk", tp = "goto", ttp = "tweengoto",
+	nc = "noclip", unnc = "unnoclip", ws = "speed", jp = "jump", grav = "gravity",
+	ij = "infjump", unij = "uninfjump", fb = "fullbright", unfb = "unfullbright",
+	rj = "rejoin", re = "refresh", rs = "reset", et = "equiptools",
+	st = "settings", mc = "maincmd", c1 = "cmdmn1", c2 = "cmdmn2", uc = "ucmd",
+}
+
+local function normalize(text)
+	return (text:lower()
+		:gsub("ucmd([12])", "ucmd %1")
+		:gsub("teleport%s*walk", "tpwalk")
+		:gsub("tp%s+walk", "tpwalk"))
+end
+
 local function run(text)
-	text = text:lower():match("^%s*(.-)%s*$")
+	text = normalize(text):match("^%s*(.-)%s*$")
 	if text:sub(1, 1) == settings_.prefix then text = text:sub(2) end
 	local name, value = text:match("^(%a+%d?)%s*(.*)$")
 	if not name then return end
+	name = aliases[name] or name
 
 	if numberCommands[name] then
 		local n = tonumber(value:match("^%d+"))
@@ -878,26 +912,25 @@ end)
 
 -- ===== SUGGESTIONS =====
 
-local names = {
-	"fly", "help", "noclip", "speed", "goto", "tpwalk", "settings", "maincmd", "cmdmn1", "cmdmn2",
-	"ucmd", "unfly", "unnoclip", "untpwalk", "jump", "gravity", "spin", "unspin", "infjump",
-	"uninfjump", "tweengoto", "view", "unview", "tocam", "fov", "zoom", "fullbright",
-	"unfullbright", "day", "night", "fpsboost", "sit", "reset", "refresh", "equiptools",
-	"rejoin", "fps", "ping", "prefix", "cmdcount", "unhelp",
-}
-local hints = {}
+-- pyramid: the best match is the widest, right above the input
+local WIDTHS = { 220, 180, 140, 100 }
+local hints, hintNames = {}, {}
 
-for n = 1, 3 do
+local shortNames = {}
+for short, full in aliases do shortNames[full] = short end
+
+for n, width in WIDTHS do
 	local hint = make("TextButton", {
 		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -6 - (n - 1) * 28),
-		Size = UDim2.fromOffset(160, 24), BackgroundColor3 = BLACK,
-		TextColor3 = WHITE, TextSize = 13, ZIndex = 3,
+		Size = UDim2.fromOffset(width, 24), BackgroundColor3 = BLACK,
+		TextColor3 = WHITE, TextSize = 13, TextScaled = false,
+		TextTruncate = Enum.TextTruncate.AtEnd, Visible = false, ZIndex = 3,
 	}, field)
 	style(hint, UDim.new(1, 0))
 	hints[n] = hint
 
 	hint.Activated:Connect(function()
-		local name = hint.Text
+		local name = hintNames[n]
 		if numberCommands[name] or textCommands[name] then
 			input.Text = name .. " "
 			input:CaptureFocus()
@@ -909,17 +942,56 @@ for n = 1, 3 do
 	end)
 end
 
+-- letters of the typed word appear in the name in the same order
+local function inOrder(name, typed)
+	local from = 1
+	for letter in typed:gmatch(".") do
+		local at = name:find(letter, from, true)
+		if not at then return false end
+		from = at + 1
+	end
+	return true
+end
+
+local function score(name, typed)
+	if typed == "" then return 1 end
+	if name == typed or aliases[typed] == name then return 1 end
+	if name:sub(1, #typed) == typed then return 2 end
+	if name:find(typed, 1, true) then return 3 end
+	if #typed > 1 and inOrder(name, typed) then return 4 end
+	return nil
+end
+
+local function fadeIn(hint, delay)
+	local stroke = hint:FindFirstChildOfClass("UIStroke")
+	local info_ = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, delay)
+	hint.BackgroundTransparency, hint.TextTransparency, stroke.Transparency = 1, 1, 1
+	hint.Visible = true
+	TweenService:Create(hint, info_, { BackgroundTransparency = 0, TextTransparency = 0 }):Play()
+	TweenService:Create(stroke, info_, { Transparency = 0 }):Play()
+end
+
 local function updateHints()
-	local typed = input.Text:lower():match("^%s*(%a*%d?)")
-	local found = 0
-	for _, name in names do
-		if found < 3 and name:sub(1, #typed) == typed then
-			found += 1
-			hints[found].Text = name
-			hints[found].Visible = true
+	local typed = normalize(input.Text):match("^%s*(%a*%d?)")
+	local found = {}
+	for rank = 1, 4 do
+		for _, name in names do
+			if #found < #WIDTHS and score(name, typed) == rank then
+				table.insert(found, name)
+			end
 		end
 	end
-	for n = found + 1, 3 do hints[n].Visible = false end
+	for n, hint in hints do
+		local name = found[n]
+		if not name then
+			hint.Visible = false
+			hintNames[n] = nil
+		elseif hintNames[n] ~= name or not hint.Visible then
+			hintNames[n] = name
+			hint.Text = shortNames[name] and (name .. "  (" .. shortNames[name] .. ")") or name
+			fadeIn(hint, (n - 1) * 0.05)
+		end
+	end
 end
 
 local typingId = 0
