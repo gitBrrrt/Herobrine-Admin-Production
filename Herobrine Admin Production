@@ -1,3 +1,6 @@
+--// Herobrine Admin + Fling (loadstring по ссылке) + touchfling удалён
+--// Запускать на КЛИЕНТЕ
+
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -14,6 +17,8 @@ local BLACK, WHITE = Color3.new(0, 0, 0), Color3.new(1, 1, 1)
 local DARK_GRAY = Color3.fromRGB(55, 55, 55)
 local SIZE, FLY_SIZE, MAX_TRAIL = 28, 40, 300
 local FIELD_Y, CLEAR_DELAY = 0.42, 2
+
+local FLING_URL = "https://raw.githubusercontent.com/gitBrrrt/HA-fling/refs/heads/main/HA%20fling"
 
 local settings_ = { prefix = ";", autoClear = false, keepStats = false, particles = true,
 	notify = true, alpha = 0.35, corner = 2, noteX = 0, noteY = 0,
@@ -232,7 +237,7 @@ local mainLines = {
 	"fov N", "zoom N", "fullbright / unfullbright", "day / night", "fpsboost",
 	"sit", "reset", "refresh", "equiptools", "rejoin",
 	"fps", "ping", "prefix symbol", "cmdcount",
-	"fling (name) / fg", "touchfling / tf / thf",
+	"fling / flg / fg",
 	"--- short ---", "hp = playerinfo", "tpw = tpwalk", "tp = goto", "ttp = tweengoto", "nc = noclip",
 	"ws = speed", "jp = jump", "grav = gravity", "ij = infjump", "fb = fullbright",
 	"rj = rejoin", "re = refresh", "rs = reset", "et = equiptools",
@@ -268,7 +273,7 @@ url2.inTel = function() return loadRemote("https://raw.githubusercontent.com/SAZ
 url2.jk6 = function() return loadRemote("https://pastefy.app/wa3v2Vgm/raw", "jk6") end
 url2.jk15 = function() return loadRemote("https://pastefy.app/YZoglOyJ/raw", "jk15") end
 url2.dex = function() return loadRemote("https://raw.githubusercontent.com/infyiff/backup/refs/heads/main/dexplusplus.lua", "dex") end
-url2.fg = function() return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/FlingGui", "fg") end
+url2.fg = function() return loadRemote(FLING_URL, "fg") end
 
 url1.fly1 = function() openFly() end
 url2.fly1 = function() openFly() end
@@ -364,7 +369,7 @@ local prettyNames = {
 	fly = "Fly", noclip = "Noclip", infjump = "InfJump", fullbright = "FullBright",
 	playerinfo = "PlayerInfo", prox = "InstantPrompt", spdmtr = "Speedometer",
 	spin = "Spin", tpwalk = "TPWalk", view = "View",
-	touchfling = "TouchFling",
+	fling = "Fling",
 }
 
 local function describe(text)
@@ -429,636 +434,19 @@ ucmdBox.FocusLost:Connect(function(enterPressed)
 	end
 end)
 
--- ===== FLING SYSTEM (from Fling GUI V55.0) =====
+-- ===== FLING (loadstring по ссылке) =====
 
-local flingActive = false
-local hiddenfling = false
-local flingMode = 1
-local currentInput = ""
-local processedPlayers = {}
-
-local function setCanCollideOfModelDescendants(model, bval)
-	if not model then return end
-	for _, v in pairs(model:GetDescendants()) do
-		if v:IsA("BasePart") then v.CanCollide = bval end
-	end
-end
-
-local function sortPlayersAlphabetically(players)
-	table.sort(players, function(a, b)
-		return string.lower(a.Name) < string.lower(b.Name)
-	end)
-	return players
-end
-
-local function chooseTargetPart(rootPart, head)
-	if rootPart and head then
-		if (rootPart.CFrame.p - head.CFrame.p).Magnitude > 5 then
-			return head
-		end
-		return rootPart
-	end
-	return rootPart or head
-end
-
-local function randomFlip()
-	return math.random(1, 2) == 1 and math.rad(0) or math.rad(180)
-end
-
--- 1) SkidFling
-local function SkidFling(TargetPlayer, duration)
-	local Character = player.Character
-	local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
-	local RootPart = Humanoid and Humanoid.RootPart
-
-	local TCharacter = TargetPlayer.Character
-	local THumanoid = TCharacter and TCharacter:FindFirstChildOfClass("Humanoid")
-	local TRootPart = THumanoid and THumanoid.RootPart
-	local THead = TCharacter and TCharacter:FindFirstChild("Head")
-	local Accessory = TCharacter and TCharacter:FindFirstChildOfClass("Accessory")
-	local Handle = Accessory and Accessory:FindFirstChild("Handle")
-
-	if Character and Humanoid and RootPart then
-		if RootPart.Velocity.Magnitude < 50 then
-			getgenv().OldPos = RootPart.CFrame
-		end
-
-		if THead then
-			workspace.CurrentCamera.CameraSubject = THead
-		elseif not THead and Handle then
-			workspace.CurrentCamera.CameraSubject = Handle
-		elseif THumanoid and TRootPart then
-			workspace.CurrentCamera.CameraSubject = THumanoid
-		end
-
-		if not TCharacter:FindFirstChildWhichIsA("BasePart") then return end
-
-		local FPos = function(BasePart, Pos, Ang)
-			RootPart.CFrame = CFrame.new(BasePart.Position) * Pos * Ang
-			Character:SetPrimaryPartCFrame(CFrame.new(BasePart.Position) * Pos * Ang)
-			RootPart.Velocity = Vector3.new(9e7, 9e7 * 10, 9e7)
-			RootPart.RotVelocity = Vector3.new(9e8, 9e8, 9e8)
-		end
-
-		local SFBasePart = function(BasePart)
-			local TimeToWait = duration or 2
-			local Time = tick()
-			local Angle = 0
-
-			local function hit(pos, angleX)
-				FPos(BasePart, pos, CFrame.Angles(angleX, 0, 0))
-				task.wait()
-			end
-
-			repeat
-				if RootPart and THumanoid then
-					if BasePart.Velocity.Magnitude < 50 then
-						Angle = Angle + 100
-						local rad = math.rad(Angle)
-						hit(CFrame.new(0, 1.5, 0) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, rad)
-						hit(CFrame.new(0, -1.5, 0) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, rad)
-						hit(CFrame.new(2.25, 1.5, -2.25) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, rad)
-						hit(CFrame.new(-2.25, -1.5, 2.25) + THumanoid.MoveDirection * BasePart.Velocity.Magnitude / 1.25, rad)
-						hit(CFrame.new(0, 1.5, 0) + THumanoid.MoveDirection, rad)
-						hit(CFrame.new(0, -1.5, 0) + THumanoid.MoveDirection, rad)
-					else
-						hit(CFrame.new(0, 1.5, THumanoid.WalkSpeed), math.rad(90))
-						hit(CFrame.new(0, -1.5, -THumanoid.WalkSpeed), 0)
-						hit(CFrame.new(0, 1.5, THumanoid.WalkSpeed), math.rad(90))
-						hit(CFrame.new(0, 1.5, TRootPart.Velocity.Magnitude / 1.25), math.rad(90))
-						hit(CFrame.new(0, -1.5, -TRootPart.Velocity.Magnitude / 1.25), 0)
-						hit(CFrame.new(0, 1.5, TRootPart.Velocity.Magnitude / 1.25), math.rad(90))
-						hit(CFrame.new(0, -1.5, 0), math.rad(90))
-						hit(CFrame.new(0, -1.5, 0), 0)
-						hit(CFrame.new(0, -1.5, 0), math.rad(-90))
-						hit(CFrame.new(0, -1.5, 0), 0)
-					end
-				else
-					break
-				end
-			until not flingActive
-				or BasePart.Velocity.Magnitude > 500
-				or BasePart.Parent ~= TargetPlayer.Character
-				or TargetPlayer.Parent ~= Players
-				or not TargetPlayer.Character == TCharacter
-				or THumanoid.Sit
-				or tick() > Time + TimeToWait
-		end
-
-		local previousDestroyHeight = workspace.FallenPartsDestroyHeight
-		workspace.FallenPartsDestroyHeight = 0/0
-
-		local BV = Instance.new("BodyVelocity")
-		BV.Name = "EpixVel"
-		BV.Parent = RootPart
-		BV.Velocity = Vector3.new(9e8, 9e8, 9e8)
-		BV.MaxForce = Vector3.new(1/0, 1/0, 1/0)
-
-		Humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
-
-		local targetPart = chooseTargetPart(TRootPart, THead) or Handle
-		if targetPart then SFBasePart(targetPart) end
-
-		BV:Destroy()
-		Humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
-		workspace.CurrentCamera.CameraSubject = Humanoid
-
-		repeat
-			if Character and Humanoid and RootPart and getgenv().OldPos then
-				RootPart.CFrame = getgenv().OldPos * CFrame.new(0, .5, 0)
-				Character:SetPrimaryPartCFrame(getgenv().OldPos * CFrame.new(0, .5, 0))
-				Humanoid:ChangeState("GettingUp")
-				table.foreach(Character:GetChildren(), function(_, x)
-					if x:IsA("BasePart") then
-						x.Velocity, x.RotVelocity = Vector3.new(), Vector3.new()
-					end
-				end)
-			end
-			task.wait()
-		until not flingActive or (RootPart and getgenv().OldPos and (RootPart.Position - getgenv().OldPos.p).Magnitude < 25)
-
-		workspace.FallenPartsDestroyHeight = previousDestroyHeight
-	end
-end
-
--- 2) shhhlol
-local function shhhlol(TargetPlayer)
-	local Character = player.Character
-	local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
-	local RootPart = Humanoid and Humanoid.RootPart
-
-	local TCharacter = TargetPlayer.Character
-	local THumanoid = TCharacter and TCharacter:FindFirstChildOfClass("Humanoid")
-	local TRootPart = THumanoid and THumanoid.RootPart
-	local THead = TCharacter and TCharacter:FindFirstChild("Head")
-
-	if Character and Humanoid and RootPart then
-		if RootPart.Velocity.Magnitude < 50 then
-			getgenv().OldPos = RootPart.CFrame
-		end
-
-		if not TCharacter:FindFirstChildWhichIsA("BasePart") then return end
-
-		local function mmmm(comkid, Pos, Ang)
-			RootPart.CFrame = CFrame.new(comkid.Position) * Pos * Ang
-			RootPart.RotVelocity = Vector3.new(9e8, 9e8, 9e8)
-		end
-
-		local function randomHit(comkid, pos)
-			mmmm(comkid, pos, CFrame.Angles(randomFlip(), randomFlip(), randomFlip()))
-			task.wait()
-		end
-
-		local function wtf(comkid)
-			local TimeToWait = 0.134
-			local Time = tick()
-
-			local Att1 = Instance.new("Attachment", RootPart)
-			local Att2 = Instance.new("Attachment", comkid)
-
-			repeat
-				if RootPart and THumanoid then
-					if comkid.Velocity.Magnitude < 30 then
-						randomHit(comkid, CFrame.new(0, 1.5, 0) + THumanoid.MoveDirection * comkid.Velocity.Magnitude / 5)
-						randomHit(comkid, CFrame.new(0, 1.5, 0) + THumanoid.MoveDirection * comkid.Velocity.Magnitude / 1.25)
-						randomHit(comkid, CFrame.new(0, -1.5, 0) + THumanoid.MoveDirection * comkid.Velocity.Magnitude / 1.25)
-					else
-						mmmm(comkid, CFrame.new(0, -1.5, 0), CFrame.Angles(math.rad(0), 0, 0))
-						task.wait()
-					end
-				else
-					break
-				end
-			until comkid.Velocity.Magnitude > 1000
-				or comkid.Parent ~= TargetPlayer.Character
-				or TargetPlayer.Parent ~= Players
-				or not TargetPlayer.Character == TCharacter
-				or Humanoid.Health <= 0
-				or tick() > Time + TimeToWait
-				or not flingActive
-
-			Att1:Destroy()
-			Att2:Destroy()
-		end
-
-		local previousDestroyHeight = workspace.FallenPartsDestroyHeight
-		workspace.FallenPartsDestroyHeight = 0/0
-
-		local BV = Instance.new("BodyVelocity")
-		BV.Parent = RootPart
-		BV.Velocity = Vector3.new(-9e99, 9e99, -9e99)
-		BV.MaxForce = Vector3.new(-9e9, 9e9, -9e9)
-
-		local BodyGyro = Instance.new("BodyGyro")
-		BodyGyro.CFrame = CFrame.new(RootPart.Position)
-		BodyGyro.D = 9e8
-		BodyGyro.MaxTorque = Vector3.new(-9e9, 9e9, -9e9)
-		BodyGyro.P = -9e9
-
-		local BodyPosition = Instance.new("BodyPosition")
-		BodyPosition.Position = RootPart.Position
-		BodyPosition.D = 9e8
-		BodyPosition.MaxForce = Vector3.new(-9e9, 9e9, -9e9)
-		BodyPosition.P = -9e9
-
-		local targetPart = chooseTargetPart(TRootPart, THead)
-		if targetPart then wtf(targetPart) end
-
-		BV:Destroy()
-		BodyGyro:Destroy()
-		BodyPosition:Destroy()
-
-		repeat
-			if Character and Humanoid and RootPart and getgenv().OldPos then
-				RootPart.CFrame = getgenv().OldPos * CFrame.new(0, .5, 0)
-				Character:SetPrimaryPartCFrame(getgenv().OldPos * CFrame.new(0, .5, 0))
-				Humanoid:ChangeState("GettingUp")
-				for _, x in pairs(Character:GetDescendants()) do
-					if x:IsA("BasePart") then
-						x.Velocity, x.RotVelocity = Vector3.new(), Vector3.new()
-					end
-				end
-			end
-			task.wait()
-		until not flingActive or (RootPart and getgenv().OldPos and (RootPart.Position - getgenv().OldPos.p).Magnitude < 25)
-
-		workspace.FallenPartsDestroyHeight = previousDestroyHeight
-	end
-end
-
--- 3) yeet
-local PREDICT = { PingScale = 1.0, MaxLeadTime = 0.4, MaxLead = 25 }
-
-local function predictPosition(part)
-	local pos = part.Position
-	local vel = part.AssemblyLinearVelocity
-	if not (vel.Magnitude < 1000) then return pos end
-
-	local ping = math.clamp(player:GetNetworkPing() * PREDICT.PingScale, 0, PREDICT.MaxLeadTime)
-	local flat = Vector3.new(vel.X, 0, vel.Z) * ping
-	if flat.Magnitude > PREDICT.MaxLead then flat = flat.Unit * PREDICT.MaxLead end
-
-	local dy = 0
-	if math.abs(vel.Y) > 2 then
-		dy = vel.Y * ping - 0.5 * workspace.Gravity * ping * ping
-		dy = math.clamp(dy, -PREDICT.MaxLead, PREDICT.MaxLead)
-	end
-	return pos + flat + Vector3.new(0, dy, 0)
-end
-
-local function returnToOldPos(character, humanoid, root)
-	local oldPos = getgenv().OldPos
-	if not oldPos then return end
-	local deadline = tick() + 2
-	repeat
-		if not (root and root.Parent) then break end
-		root.CFrame = oldPos * CFrame.new(0, .5, 0)
-		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-		for _, x in ipairs(character:GetDescendants()) do
-			if x:IsA("BasePart") then
-				x.AssemblyLinearVelocity = Vector3.zero
-				x.AssemblyAngularVelocity = Vector3.zero
-			end
-		end
-		task.wait()
-	until not flingActive
-		or (root.Position - oldPos.Position).Magnitude < 25
-		or tick() > deadline
-end
-
-local function yeet(targetPlayer, duration)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local targetCharacter = targetPlayer.Character
-	local targetRoot = targetCharacter and targetCharacter:FindFirstChild("HumanoidRootPart")
-	if not (humanoid and root and targetRoot) then return false end
-
-	if root.AssemblyLinearVelocity.Magnitude < 50 then
-		getgenv().OldPos = root.CFrame
-	end
-
-	local old = root:FindFirstChild("YeetForce")
-	if old then old:Destroy() end
-	local thrust = Instance.new("BodyThrust")
-	thrust.Name = "YeetForce"
-	thrust.Force = Vector3.new(9999, 9999, 9999)
-	thrust.Parent = root
-
-	local previousDestroyHeight = workspace.FallenPartsDestroyHeight
-	workspace.FallenPartsDestroyHeight = 0/0
-
-	local endTime = tick() + (duration or math.huge)
+local function loadFling()
 	local ok, err = pcall(function()
-		while flingActive
-			and tick() < endTime
-			and humanoid.Health > 0
-			and targetPlayer.Parent == Players
-			and targetPlayer.Character == targetCharacter
-			and targetRoot.Parent == targetCharacter do
-			root.CFrame = CFrame.new(predictPosition(targetRoot))
-			thrust.Location = targetRoot.Position
-			RunService.Heartbeat:Wait()
-		end
+		loadstring(game:HttpGet(FLING_URL))()
 	end)
-
-	thrust:Destroy()
-	workspace.FallenPartsDestroyHeight = previousDestroyHeight
-	returnToOldPos(character, humanoid, root)
-	if not ok then warn("yeet: " .. tostring(err)) end
-	return ok
-end
-
--- 4) clickFling
-local CLICK = {
-	Duration = 8, LiftVelocity = 1e6, OffsetScale = 1e6, MaxOffset = 1e5,
-	FlungSpeed = 1000, RestoreTime = 0.5, DebugSteps = 0,
-}
-
-local function clickFlingCFrame(targetRoot, step)
-	local offset = CLICK.OffsetScale * step
-	if offset ~= offset then offset = 0 end
-	offset = math.clamp(offset, -CLICK.MaxOffset, CLICK.MaxOffset)
-	return CFrame.new(predictPosition(targetRoot) - Vector3.new(0, offset, 0))
-		* targetRoot.CFrame.Rotation
-end
-
-local function clickFling(targetPlayer, duration)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local targetCharacter = targetPlayer.Character
-	local targetRoot = targetCharacter and targetCharacter:FindFirstChild("HumanoidRootPart")
-	if not (humanoid and root and targetRoot) then return false end
-
-	if root.AssemblyLinearVelocity.Magnitude < 50 then
-		getgenv().OldPos = root.CFrame
-	end
-	getgenv().OldPos = getgenv().OldPos or root.CFrame
-	local oldPos = getgenv().OldPos
-
-	local previousDestroyHeight = workspace.FallenPartsDestroyHeight
-	workspace.FallenPartsDestroyHeight = 0/0
-
-	local driver = RunService.Stepped:Connect(function(time)
-		local step = time - workspace.DistributedGameTime
-		if not (root.Parent and targetRoot.Parent) then return end
-		root.CFrame = clickFlingCFrame(targetRoot, step)
-		root.AssemblyLinearVelocity = Vector3.new(0, CLICK.LiftVelocity, 0)
-	end)
-
-	local endTime = tick() + (duration or CLICK.Duration)
-	local ok, err = pcall(function()
-		while flingActive
-			and tick() < endTime
-			and humanoid.Health > 0
-			and targetPlayer.Parent == Players
-			and targetPlayer.Character == targetCharacter
-			and targetRoot.Parent == targetCharacter
-			and targetRoot.AssemblyLinearVelocity.Magnitude < CLICK.FlungSpeed do
-			RunService.Heartbeat:Wait()
-		end
-	end)
-	driver:Disconnect()
-
-	local restore = RunService.Stepped:Connect(function()
-		if root.Parent then
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.AssemblyAngularVelocity = Vector3.zero
-			root.CFrame = oldPos
-		end
-	end)
-	task.wait(CLICK.RestoreTime)
-	if root.Parent then root.Anchored = true end
-	restore:Disconnect()
-	if root.Parent then
-		root.Anchored = false
-		root.AssemblyLinearVelocity = Vector3.zero
-		root.AssemblyAngularVelocity = Vector3.zero
-		root.CFrame = oldPos
-		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-	end
-
-	workspace.FallenPartsDestroyHeight = previousDestroyHeight
-	if not ok then warn("clickFling: " .. tostring(err)) end
-	return ok
-end
-
-local FLING_MODES = { SkidFling, shhhlol, yeet, clickFling }
-
-local function runFlingMode(target, duration)
-	local mode = FLING_MODES[flingMode]
-	if mode then mode(target, duration) end
-end
-
-local function parseSearchTerms(input)
-	local terms = {}
-	for term in string.gmatch(input, "([^,]+)") do
-		term = string.match(term, "^%s*(.-)%s*$")
-		if term ~= "" then table.insert(terms, term) end
-	end
-	return terms
-end
-
-local function playerMatchesTerms(plr, terms)
-	local playerName = string.lower(plr.Name)
-	local displayName = plr.DisplayName and string.lower(plr.DisplayName) or ""
-	for _, term in ipairs(terms) do
-		if string.find(playerName, term) or string.find(displayName, term) then
-			return true
-		end
-	end
-	return false
-end
-
-local function isNonFriend(plr)
-	local success, isFriend = pcall(function()
-		return plr:IsFriendsWith(player.UserId)
-	end)
-	return not (success and isFriend)
-end
-
-local function isMassInput(input)
-	return input == "all" or input == "nonfriends"
-end
-
-local function getPlayers(input)
-	local players = {}
-	input = string.lower(input or "")
-
-	if input == "all" then
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= player then table.insert(players, plr) end
-		end
-		players = sortPlayersAlphabetically(players)
-	elseif input == "nonfriends" then
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= player and isNonFriend(plr) then table.insert(players, plr) end
-		end
-		players = sortPlayersAlphabetically(players)
+	if ok then
+		notify("Fling GUI loaded")
 	else
-		local terms = parseSearchTerms(input)
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= player and playerMatchesTerms(plr, terms) then
-				table.insert(players, plr)
-			end
-		end
-	end
-
-	return players
-end
-
-local function currentDuration()
-	return isMassInput(currentInput) and 1.5 or nil
-end
-
-local function addPlayerToProcessed(plr)
-	if not plr or plr == player then return end
-	local input = string.lower(currentInput)
-	local matchesFilter
-	if input == "all" then
-		matchesFilter = true
-	elseif input == "nonfriends" then
-		matchesFilter = isNonFriend(plr)
-	else
-		matchesFilter = playerMatchesTerms(plr, parseSearchTerms(input))
-	end
-	if matchesFilter then processedPlayers[plr] = true end
-end
-
-local function flingPlayers()
-	local players = {}
-	for plr, _ in pairs(processedPlayers) do
-		if plr and plr.Character and plr.Character.Parent ~= nil then
-			table.insert(players, plr)
-		end
-	end
-	if isMassInput(currentInput) then
-		players = sortPlayersAlphabetically(players)
-	end
-	for _, plr in ipairs(players) do
-		if not flingActive then break end
-		if plr and plr.Character and plr.Character.Parent ~= nil then
-			runFlingMode(plr, currentDuration())
-		end
-	end
-	if flingActive then
-		task.wait()
-		flingPlayers()
+		warn("HA Fling load error: " .. tostring(err))
+		notify("Fling load error")
 	end
 end
-
-local function toggleFling()
-	flingActive = not flingActive
-	if flingActive then
-		local players = getPlayers(currentInput)
-		if #players == 0 then
-			flingActive = false
-			notify("No players found")
-			return
-		end
-		processedPlayers = {}
-		for _, plr in ipairs(players) do
-			addPlayerToProcessed(plr)
-		end
-		notify("Flinging " .. #players .. " players")
-		coroutine.wrap(flingPlayers)()
-	else
-		notify("Fling stopped")
-		processedPlayers = {}
-	end
-end
-
--- touchfling (hiddenfling)
-local flingLoopRunning = false
-
-local function touchFlingLoop()
-	if flingLoopRunning then return end
-	flingLoopRunning = true
-
-	local c, hrp, vel, movel = nil, nil, nil, 0.1
-
-	while hiddenfling do
-		RunService.Heartbeat:Wait()
-		c = player.Character
-		hrp = c and c:FindFirstChild("HumanoidRootPart")
-
-		if hrp then
-			vel = hrp.Velocity
-			hrp.Velocity = vel * 1e35 + Vector3.new(0, 1e35, 0)
-			RunService.RenderStepped:Wait()
-			hrp.Velocity = vel
-			RunService.Stepped:Wait()
-			hrp.Velocity = vel + Vector3.new(0, movel, 0)
-			movel = -movel
-		end
-	end
-
-	flingLoopRunning = false
-end
-
-local function setTouchFling(on)
-	hiddenfling = on
-	if on then
-		task.spawn(touchFlingLoop)
-	end
-	notify("TouchFling " .. (on and "ON" or "OFF"))
-end
-
--- окно с игроками и кнопкой Fling
-local flingWindow = makeWindow("HA Fling", 250, 240)
-flingWindow.BackgroundColor3 = circle.BackgroundColor3
-rightSide(flingWindow)
-table.insert(sideWindows, flingWindow)
-local flingList = makeScroll(flingWindow)
-local active = {}
-
-local function rebuildFlingList(leaving)
-	for _, child in flingList:GetChildren() do
-		if child:IsA("Frame") then child:Destroy() end
-	end
-	for _, other in Players:GetPlayers() do
-		if other == player or other == leaving then continue end
-		local key = other.Name:lower()
-		local line = make("Frame", { Size = UDim2.new(1, -10, 0, 28), BackgroundTransparency = 1 }, flingList)
-		make("TextLabel", {
-			Size = UDim2.new(1, -92, 1, 0), BackgroundTransparency = 1, Text = other.DisplayName,
-			TextColor3 = WHITE, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}, line)
-		local button = make("TextButton", {
-			Position = UDim2.new(1, -86, 0, 2), Size = UDim2.fromOffset(84, 24),
-			BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 12,
-			Text = active[key] and "Off Fling" or "Fling",
-		}, line)
-		style(button, UDim.new(0, CORNER))
-		button.Activated:Connect(function()
-			active[key] = not active[key] or nil
-			if active[key] then
-				currentInput = key
-				processedPlayers = {}
-				processedPlayers[other] = true
-				if not flingActive then toggleFling() end
-			end
-			rebuildFlingList()
-		end)
-	end
-end
-
-local function openFling()
-	rebuildFlingList()
-	openWindow(flingWindow)
-end
-
-local addedConn = Players.PlayerAdded:Connect(function() rebuildFlingList() end)
-local removingConn = Players.PlayerRemoving:Connect(function(other)
-	active[other.Name:lower()] = nil
-	rebuildFlingList(other)
-end)
-gui.Destroying:Connect(function()
-	addedConn:Disconnect()
-	removingConn:Disconnect()
-end)
 
 -- ===== FLY =====
 
@@ -1771,19 +1159,6 @@ local textCommands = {
 	end,
 	prefix = setPrefix,
 	ucmd = function(page) openUcmd(page == "2" and 2 or 1) end,
-	fling = function(name)
-		if name == "" then
-			openFling()
-		else
-			local target = findPlayer(name)
-			if target then
-				currentInput = name
-				processedPlayers = {}
-				processedPlayers[target] = true
-				if not flingActive then toggleFling() end
-			end
-		end
-	end,
 }
 
 local names = {
@@ -1793,7 +1168,7 @@ local names = {
 	"unfullbright", "day", "night", "fpsboost", "sit", "reset", "refresh", "equiptools",
 	"rejoin", "fps", "ping", "prefix", "cmdcount", "unhelp", "playerinfo", "unplayerinfo",
 	"antiall", "antifling", "antiafk", "antislap", "antiragdoll", "antikill", "antibring", "antifalldmg", "unantiall", "unantifling", "unantiafk", "unantislap", "unantiragdoll", "unantikill", "unantibring", "unantifalldmg",
-	"fling", "touchfling",
+	"fling",
 }
 
 local commands = {
@@ -1887,9 +1262,7 @@ local commands = {
 	playerinfo = showPlayerInfo,
 	unplayerinfo = hidePlayerInfo,
 	cmdcount = function() notify("Commands: " .. #names) end,
-	touchfling = function()
-		setTouchFling(not hiddenfling)
-	end,
+	fling = loadFling,
 }
 commands.help = commands.maincmd
 
@@ -1997,7 +1370,7 @@ local aliases = {
 	rj = "rejoin", re = "refresh", rs = "reset", et = "equiptools",
 	fly1 = "fly", fly2 = "fly", hp = "playerinfo", unhp = "unplayerinfo",
 	mc = "maincmd", c1 = "cmdmn1", c2 = "cmdmn2", uc = "ucmd",
-	fg = "fling", tf = "touchfling", thf = "touchfling",
+	flg = "fling", fg = "fling",
 }
 
 local function normalize(text)
@@ -2059,7 +1432,7 @@ local usage = {
 	["goto"] = "(name)", tweengoto = "(name)", view = "(name)",
 	speed = "(number)", jump = "(number)", gravity = "(number)", tpwalk = "(number)",
 	spin = "(number)", fov = "(number)", zoom = "(number)", freecam = "(number)",
-	prefix = "(symbol)", ucmd = "(1 or 2)", fling = "(name)",
+	prefix = "(symbol)", ucmd = "(1 or 2)",
 }
 local hints, hintNames = {}, {}
 
@@ -2232,7 +1605,7 @@ UIS.InputEnded:Connect(function(i)
 	end
 end)
 
-print("Herobrine Admin + Fling GUI system loaded!")
+print("Herobrine Admin + Fling (loadstring) loaded!")
 
 -- ===== SETTINGS: DRAGGING, SEARCH, SAVING =====
 
@@ -3224,7 +2597,7 @@ do
 		checkp = "cp", waypoint = "wp", gotowaypoint = "gwp", delwaypoint = "dwp", waypoints = "wps",
 		unall = "ua", settings = "set cfg", vigot = "vg", fonts = "aa", serverinfo = "si", age = "ag",
 		exit = "ex", resetnotify = "rn", alias = "al", unalias = "ual",
-		fling = "fg", touchfling = "tf thf",
+		fling = "flg fg",
 	}
 	for name, list in table.clone(short) do
 		if table.find(names, "un" .. name) then
