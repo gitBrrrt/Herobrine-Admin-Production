@@ -14,7 +14,7 @@ local FIELD_Y, CLEAR_DELAY = 0.42, 2
 
 local settings_ = { prefix = ";", autoClear = false, keepStats = false, particles = true,
 	notify = true, alpha = 0.35, corner = 2, noteX = 0, noteY = 0,
-	color = 1, textSize = 0, autostart = "", font = "", binds = {} }
+	color = 1, textSize = 0, autostart = "", font = "", binds = {}, aliases = {} }
 
 -- ===== SAVING AND LOADING =====
 local HttpService = game:GetService("HttpService")
@@ -239,7 +239,7 @@ local mainLines = {
 	"antifling / unantifling", "antiafk / unantiafk", "antislap / unantislap", "antiragdoll / unantiragdoll", "antikill / unantikill", "antibring / unantibring", "antifalldmg / unantifalldmg", "antiall / unantiall",
 	"fly / unfly", "noclip / unnoclip", "speed N", "jump N", "gravity N",
 	"tpwalk N / untpwalk", "spin N / unspin", "infjump / uninfjump",
-	"playerinfo / unplayerinfo", "prox / unprox", "tptool", "spdmtr / unspdmtr", "goto name", "tweengoto name", "view name / unview", "tocam",
+	"playerinfo / unplayerinfo", "prox / unprox", "spdmtr / unspdmtr", "goto name", "tweengoto name", "view name / unview", "tocam",
 	"fov N", "zoom N", "fullbright / unfullbright", "day / night", "fpsboost",
 	"sit", "reset", "refresh", "equiptools", "rejoin",
 	"fps", "ping", "prefix symbol", "cmdcount",
@@ -642,13 +642,18 @@ local fpsConn = RunService.RenderStepped:Connect(function(dt)
 end)
 
 local function findPlayer(name)
+	name = name:lower():match("^%s*(.-)%s*$")
 	if name == "" then return nil end
+	local partial = nil
 	for _, other in Players:GetPlayers() do
-		if other ~= player and (other.Name:lower():sub(1, #name) == name
-			or other.DisplayName:lower():sub(1, #name) == name) then
-			return other
+		if other == player then continue end
+		for _, nick in { other.Name:lower(), other.DisplayName:lower() } do
+			local at = nick:find(name, 1, true)
+			if at == 1 then return other end
+			if at then partial = partial or other end
 		end
 	end
+	if partial then return partial end
 	notify("Player not found")
 	return nil
 end
@@ -1297,20 +1302,6 @@ commands.unprox = function()
 	table.clear(prompts)
 end
 
--- TP Tool
-commands.tptool = function()
-	local backpack = player:FindFirstChildOfClass("Backpack")
-	if not backpack or backpack:FindFirstChild("TP Tool") then return end
-	local tool = make("Tool", { Name = "TP Tool", RequiresHandle = false }, backpack)
-	tool.Activated:Connect(function()
-		local char, mouse = getChar(), player:GetMouse()
-		if char and mouse.Target then
-			allowTeleport()
-			char:PivotTo(CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0)))
-		end
-	end)
-end
-
 -- Speedometer
 local speedConn = nil
 commands.spdmtr = function()
@@ -1330,7 +1321,7 @@ commands.unspdmtr = function()
 	vanish(info)
 end
 
-for _, name in { "prox", "unprox", "tptool", "spdmtr", "unspdmtr" } do
+for _, name in { "prox", "unprox", "spdmtr", "unspdmtr" } do
 	table.insert(names, name)
 end
 
@@ -1714,33 +1705,9 @@ do
 	end
 	row("Notify position", "TextButton", "Reset").Activated:Connect(resetNotes)
 
-	-- apply saved values
-	if type(saved.anti) == "table" then
-		for key in anti do
-			if saved.anti[key] == true then setAnti(key, true) end
-		end
-	end
-	local _, hum = getChar()
-	if type(saved.speed) == "number" then
-		wantedSpeed = saved.speed
-		if hum then hum.WalkSpeed = wantedSpeed end
-	end
-	if type(saved.jump) == "number" then
-		wantedJump = saved.jump
-		if hum then
-			hum.UseJumpPower = true
-			hum.JumpPower = wantedJump
-		end
-	end
-	if type(saved.fly) == "number" then
-		flySpeed = math.clamp(saved.fly, 1, 10000)
-		speedBox.Text, flyBox.Text = tostring(flySpeed), tostring(flySpeed)
-	end
-
 	local lastSaved = nil
 	local function save()
 		local data = table.clone(settings_)
-		data.anti, data.speed, data.jump, data.fly = anti, wantedSpeed, wantedJump, flySpeed
 		local text = HttpService:JSONEncode(data)
 		if text == lastSaved then return true end
 		local ok = pcall(function() writefile(SAVE_FILE, text) end)
@@ -2284,6 +2251,7 @@ do
 
 	-- ===== SETTINGS MENU =====
 	local menu = makeWindow("HA Manage settings", 320, 240)
+	menu.Name = "HAMenu"
 	rightSide(menu)
 	table.insert(sideWindows, menu)
 
@@ -2403,4 +2371,188 @@ for _, label in mainWindow:FindFirstChildOfClass("ScrollingFrame"):GetChildren()
 		end
 	end
 	label.Text = table.concat(parts, " / ")
+end
+
+-- ===== ALIASES, "DID YOU MEAN", NAMELESS-STYLE SETTINGS =====
+
+do
+	local lastText = ""
+	local runCommand = run
+
+	-- Levenshtein distance between two words
+	local function distance(a, b)
+		local prev = {}
+		for j = 0, #b do prev[j] = j end
+		for i = 1, #a do
+			local cur = { [0] = i }
+			for j = 1, #b do
+				local cost = a:byte(i) == b:byte(j) and 0 or 1
+				cur[j] = math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+			end
+			prev = cur
+		end
+		return prev[#b]
+	end
+
+	local function closest(word)
+		local best, bestScore = nil, math.min(3, math.max(1, #word // 3)) + 1
+		for _, name in names do
+			local score = distance(word, name)
+			if score < bestScore then best, bestScore = name, score end
+		end
+		return best
+	end
+
+	run = function(text)
+		local clean = text:match("^%s*(.-)%s*$")
+		if clean:sub(1, 1) == settings_.prefix then clean = clean:sub(2) end
+		local head, rest = clean:match("^(%S+)%s*(.*)$")
+		if not head then return runCommand(text) end
+		head = head:lower()
+
+		if head == "alias" then
+			local short, command = rest:match("^(%a+)%s+(.+)$")
+			if not short then return notify("Use: alias (short) (command)") end
+			short = short:lower()
+			if table.find(names, short) then return notify(short .. " is already a command") end
+			settings_.aliases[short] = command
+			notify("Alias added: " .. short .. " = " .. command)
+			return
+		elseif head == "unalias" then
+			settings_.aliases[rest:lower()] = nil
+			return notify("Alias removed: " .. rest:lower())
+		end
+
+		local full = settings_.aliases[head]
+		if full then clean = rest == "" and full or (full .. " " .. rest) end
+		lastText = clean
+		return runCommand(clean)
+	end
+
+	-- popup in the middle of the screen
+	local popup = makeWindow("Command not found", 270, 160)
+	local title = popup:FindFirstChildOfClass("TextLabel")
+	popup.BackgroundColor3 = circle.BackgroundColor3
+	local message = make("TextLabel", {
+		Position = UDim2.fromOffset(10, 34), Size = UDim2.new(1, -20, 0, 30), BackgroundTransparency = 1,
+		TextColor3 = WHITE, TextSize = 12, TextWrapped = true, Text = "",
+	}, popup)
+	local box = make("TextBox", {
+		Position = UDim2.fromOffset(10, 70), Size = UDim2.new(1, -20, 0, 30), BackgroundColor3 = DARK_GRAY,
+		TextColor3 = WHITE, TextSize = 13, Text = "", PlaceholderText = "Type the command again",
+		ClearTextOnFocus = false,
+	}, popup)
+	style(box, UDim.new(0, CORNER))
+	local function popupButton(text, x)
+		local button = make("TextButton", {
+			Position = UDim2.new(x, x == 0 and 10 or 4, 0, 112), Size = UDim2.new(0.5, -14, 0, 32),
+			BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 12, Text = text,
+		}, popup)
+		style(button, UDim.new(0, CORNER))
+		return button
+	end
+
+	local function submit()
+		local text = box.Text
+		vanish(popup)
+		if text:match("%S") then run(text) end
+	end
+	popupButton("Run command", 0).Activated:Connect(submit)
+	popupButton("Cancel", 0.5).Activated:Connect(function() vanish(popup) end)
+	box.FocusLost:Connect(function(enter)
+		if enter then submit() end
+	end)
+
+	showError = function()
+		local word, rest = lastText:match("^(%S+)%s*(.*)$")
+		word = word and word:lower() or ""
+		local guess = word ~= "" and not table.find(names, word) and closest(word)
+		if guess then
+			title.Text = "Did you mean?"
+			message.Text = "Did you mean CMD " .. guess .. "?"
+			box.Text = rest == "" and guess or (guess .. " " .. rest)
+		elseif table.find(names, word) then
+			title.Text = "Check the value"
+			message.Text = "Add a number or name after " .. word .. "."
+			box.Text = lastText
+		else
+			title.Text = "Command not found"
+			message.Text = "CMD | Error incorrect command. Type it again."
+			box.Text = lastText
+		end
+		stopEffect(popup)
+		popup.Visible = false
+		appear(popup)
+	end
+
+	for _, name in { "alias", "unalias" } do
+		make("TextLabel", {
+			Size = UDim2.new(1, -10, 0, 22), LayoutOrder = 900, BackgroundTransparency = 1,
+			Text = name == "alias" and "alias (short) (command)" or "unalias (short)",
+			TextColor3 = WHITE, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+		}, mainWindow:FindFirstChildOfClass("ScrollingFrame"))
+	end
+
+	-- settings window in Nameless style: title line, section headers, switches, minimize
+	local menu = gui:FindFirstChild("HAMenu")
+	make("Frame", {
+		Position = UDim2.fromOffset(0, 30), Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = WHITE, BackgroundTransparency = 0.7, BorderSizePixel = 0,
+	}, menu)
+
+	local function section(sample, text, order)
+		for _, obj in menu:GetDescendants() do
+			if obj:IsA("TextLabel") and obj.Text == sample then
+				make("TextLabel", {
+					Size = UDim2.new(1, -10, 0, 18), LayoutOrder = order, BackgroundTransparency = 1,
+					Text = text, TextColor3 = Color3.fromRGB(150, 150, 150), TextSize = 11,
+					Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
+				}, obj.Parent.Parent)
+				return
+			end
+		end
+	end
+	section("User", "INFORMATION", -6)
+	section("Prefix", "ADMIN", 0)
+	section("Color", "APPEARANCE", 0)
+
+	local function makeSwitch(button)
+		button.TextTransparency = 1
+		button.Position, button.Size = UDim2.new(1, -44, 0.5, -9), UDim2.fromOffset(42, 18)
+		local knob = make("Frame", {
+			Size = UDim2.fromOffset(16, 12), BackgroundColor3 = WHITE, BorderSizePixel = 0,
+		}, button)
+		make("UICorner", { CornerRadius = UDim.new(0, 2) }, knob)
+		local function refresh()
+			local on = button.Text == "ON"
+			knob.Position = UDim2.fromOffset(on and 23 or 3, 3)
+			button.BackgroundColor3 = on and Color3.fromRGB(40, 140, 80) or DARK_GRAY
+		end
+		button:GetPropertyChangedSignal("Text"):Connect(refresh)
+		refresh()
+	end
+	for _, obj in menu:GetDescendants() do
+		if obj:IsA("TextButton") and (obj.Text == "ON" or obj.Text == "OFF") then makeSwitch(obj) end
+	end
+
+	local full, small, hidden = menu.Size, false, {}
+	local minimize = make("TextButton", {
+		Position = UDim2.new(1, -54, 0, 2), Size = UDim2.fromOffset(24, 26),
+		BackgroundTransparency = 1, Text = "_", TextColor3 = WHITE, TextSize = 14, ZIndex = 2,
+	}, menu)
+	minimize.Activated:Connect(function()
+		small = not small
+		if small then
+			for _, child in menu:GetChildren() do
+				if child:IsA("GuiObject") and child.Visible and child.Position.Y.Offset >= 30 then
+					child.Visible = false
+					table.insert(hidden, child)
+				end
+			end
+		else
+			for _, child in hidden do child.Visible = true end
+			table.clear(hidden)
+		end
+		menu.Size = small and UDim2.fromOffset(full.X.Offset, 30) or full
+	end)
 end
