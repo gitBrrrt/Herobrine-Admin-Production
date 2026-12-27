@@ -13,7 +13,8 @@ local SIZE, FLY_SIZE, MAX_TRAIL = 28, 40, 300
 local FIELD_Y, CLEAR_DELAY = 0.42, 2
 
 local settings_ = { prefix = ";", autoClear = false, keepStats = false, particles = true,
-	notify = true, alpha = 0.35, corner = 2, noteX = 0, noteY = 0 }
+	notify = true, alpha = 0.35, corner = 2, noteX = 0, noteY = 0,
+	color = 1, textSize = 0, autostart = "" }
 
 -- ===== СОХРАНЕНИЕ =====
 local HttpService = game:GetService("HttpService")
@@ -817,6 +818,7 @@ row("All settings", "TextButton", "Reset").Activated:Connect(function()
 	settings_.autoClear, settings_.keepStats = false, false
 	settings_.notify, settings_.alpha, settings_.corner = true, 0.35, 2
 	settings_.noteX, settings_.noteY = 0, 0
+	settings_.color, settings_.textSize, settings_.autostart = 1, 0, ""
 	prefixBox.Text = ";"
 	for _, refreshText in refreshers do refreshText() end
 end)
@@ -1808,6 +1810,179 @@ do
 			refreshNotify()
 			save()
 			task.wait(1)
+		end
+	end)
+end
+
+-- ===== ГЛАВНАЯ ИНФОРМАЦИЯ И ВНЕШНИЙ ВИД В SETTINGS =====
+
+do
+	local function infoRow(label, order)
+		local value = row(label, "TextLabel", "...")
+		value.Parent.LayoutOrder = order
+		value.TextTruncate = Enum.TextTruncate.AtEnd
+		return value
+	end
+	local nick = infoRow("User", -5)
+	local place = infoRow("Game", -4)
+	local fpsValue = infoRow("FPS", -3)
+	local pingValue = infoRow("Ping", -2)
+	local count = infoRow("Players", -1)
+	nick.Text, place.Text = player.Name, game.Name
+	task.spawn(function()
+		local ok, data = pcall(function()
+			return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+		end)
+		if ok and data and data.Name then place.Text = data.Name end
+	end)
+
+	local colors = {
+		{ "Black", BLACK }, { "Blue", Color3.fromRGB(10, 20, 55) }, { "Red", Color3.fromRGB(55, 10, 10) },
+		{ "Green", Color3.fromRGB(10, 45, 20) }, { "Purple", Color3.fromRGB(35, 10, 55) },
+	}
+	local colorButton = row("Color", "TextButton", "")
+	local sizeBox = row("Text size (-2..4)", "TextBox", "")
+	local autoBox = row("Autostart", "TextBox", settings_.autostart)
+	autoBox.PlaceholderText = "antiall, speed 30"
+	autoBox.ClearTextOnFocus = false
+	autoBox.TextTruncate = Enum.TextTruncate.AtEnd
+
+	local currentColor, currentSize = BLACK, 0
+	local function applyStyle()
+		settings_.color = math.clamp(math.floor(settings_.color), 1, #colors)
+		settings_.textSize = math.clamp(math.floor(settings_.textSize), -2, 4)
+		local color = colors[settings_.color]
+		for _, obj in gui:GetDescendants() do
+			if obj:IsA("UICorner") and obj.Parent.BackgroundColor3 == currentColor then
+				obj.Parent.BackgroundColor3 = color[2]
+			end
+			if obj ~= input and (obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox")) then
+				local base = obj:GetAttribute("BaseSize")
+				if not base then
+					base = obj.TextSize
+					obj:SetAttribute("BaseSize", base)
+				end
+				obj.TextSize = base + settings_.textSize
+			end
+		end
+		currentColor, currentSize = color[2], settings_.textSize
+		colorButton.Text = color[1]
+		if not sizeBox:IsFocused() then sizeBox.Text = tostring(settings_.textSize) end
+	end
+
+	colorButton.Activated:Connect(function()
+		settings_.color = settings_.color % #colors + 1
+		applyStyle()
+	end)
+	sizeBox.FocusLost:Connect(function()
+		settings_.textSize = tonumber(sizeBox.Text) or settings_.textSize
+		applyStyle()
+	end)
+	autoBox.FocusLost:Connect(function() settings_.autostart = autoBox.Text end)
+
+	-- ===== ОКНО ИГРОКОВ (vigot) =====
+
+	local playersWindow = makeWindow("ViGot - Players", 240, 220)
+	rightSide(playersWindow)
+	table.insert(sideWindows, playersWindow)
+	local playersList = makeScroll(playersWindow)
+	local viewing = nil
+
+	local function stopView()
+		viewing = nil
+		local _, hum = getChar()
+		if hum then workspace.CurrentCamera.CameraSubject = hum end
+	end
+
+	local function rebuild(leaving)
+		if viewing and viewing == leaving then stopView() end
+		for _, child in playersList:GetChildren() do
+			if child:IsA("Frame") then child:Destroy() end
+		end
+		for _, other in Players:GetPlayers() do
+			if other == player or other == leaving then continue end
+			local line = make("Frame", {
+				Size = UDim2.new(1, -10, 0, 26), BackgroundTransparency = 1,
+			}, playersList)
+			make("TextLabel", {
+				Size = UDim2.new(1, -96, 1, 0), BackgroundTransparency = 1, Text = other.DisplayName,
+				TextColor3 = WHITE, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			}, line)
+			local function button(text, x)
+				local b = make("TextButton", {
+					Position = UDim2.new(1, x, 0, 2), Size = UDim2.fromOffset(44, 22),
+					BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 12, Text = text,
+				}, line)
+				style(b, UDim.new(0, CORNER))
+				return b
+			end
+			local viewButton = button(viewing == other and "unview" or "view", -92)
+			viewButton.Activated:Connect(function()
+				if viewing == other then
+					stopView()
+				else
+					local hum = other.Character and other.Character:FindFirstChildOfClass("Humanoid")
+					if not hum then return notify("Player has no character") end
+					viewing = other
+					workspace.CurrentCamera.CameraSubject = hum
+				end
+				rebuild()
+			end)
+			button("goto", -46).Activated:Connect(function()
+				local target = other.Character and other.Character:FindFirstChild("HumanoidRootPart")
+				local char = getChar()
+				if not (target and char) then return notify("Player has no character") end
+				allowTeleport()
+				char:PivotTo(target.CFrame * CFrame.new(0, 0, 3))
+			end)
+		end
+		applyStyle()
+	end
+
+	local addedConn = Players.PlayerAdded:Connect(function() rebuild() end)
+	local removingConn = Players.PlayerRemoving:Connect(rebuild)
+	gui.Destroying:Connect(function()
+		addedConn:Disconnect()
+		removingConn:Disconnect()
+		if viewing then stopView() end
+	end)
+
+	commands.vigot = function()
+		rebuild()
+		openWindow(playersWindow)
+	end
+	table.insert(names, "vigot")
+	make("TextLabel", {
+		Size = UDim2.new(1, -10, 0, 22), LayoutOrder = -11,
+		BackgroundTransparency = 1, Text = "vigot (players)", TextColor3 = WHITE, TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, mainWindow:FindFirstChildOfClass("ScrollingFrame"))
+
+	applyStyle()
+
+	task.spawn(function()
+		while gui.Parent do
+			fpsValue.Text = tostring(math.round(frames))
+			count.Text = #Players:GetPlayers() .. "/" .. Players.MaxPlayers
+			pcall(function()
+				pingValue.Text = Stats.Network.ServerStatsItem["Data Ping"]:GetValueString()
+			end)
+			if colors[settings_.color] == nil or colors[settings_.color][2] ~= currentColor
+				or settings_.textSize ~= currentSize then
+				applyStyle()
+			end
+			if not autoBox:IsFocused() then autoBox.Text = settings_.autostart end
+			task.wait(1)
+		end
+	end)
+
+	-- автозапуск команд через запятую
+	task.defer(function()
+		local blocked = { rejoin = true, reset = true, rs = true, rj = true, refresh = true, re = true, exit = true }
+		for command in settings_.autostart:gmatch("[^,]+") do
+			local name = command:lower():match("%a+")
+			if name and not blocked[name] then run(command) end
 		end
 	end)
 end
