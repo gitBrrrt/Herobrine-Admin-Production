@@ -1,6 +1,3 @@
---// Herobrine Admin + Fling GUI system (SkidFling / shhhlol / yeet / clickFling / touchfling)
---// Запускать на КЛИЕНТЕ
-
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
