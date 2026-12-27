@@ -1437,14 +1437,11 @@ end)
 
 local barWidth = math.min(320, fieldSize.X)
 local WIDTHS = { barWidth, barWidth, barWidth, barWidth, barWidth }
-local descriptions = {
-	fly = "летать", unfly = "выключить полет", noclip = "ходить сквозь стены", speed = "скорость",
-	jump = "сила прыжка", gravity = "гравитация", goto = "телепорт к игроку", view = "смотреть за игроком",
-	tpwalk = "быстрая ходьба", spin = "крутиться", antifling = "защита от выкидывания",
-	antiafk = "не кикает за AFK", antislap = "защита от ударов", antiragdoll = "не падать",
-	antikill = "защита от партов", antibring = "защита от телепорта", antifalldmg = "без урона от падения",
-	antiall = "вся защита", settings = "настройки", vigot = "список игроков", help = "все команды",
-	rejoin = "перезайти", fullbright = "яркий свет", exit = "закрыть админ",
+local usage = {
+	["goto"] = "(name)", tweengoto = "(name)", view = "(name)",
+	speed = "(number)", jump = "(number)", gravity = "(number)", tpwalk = "(number)",
+	spin = "(number)", fov = "(number)", zoom = "(number)", freecam = "(number)",
+	prefix = "(symbol)", ucmd = "(1 or 2)",
 }
 local hints, hintNames = {}, {}
 
@@ -1522,7 +1519,7 @@ local function updateHints()
 		elseif hintNames[n] ~= name or not hint.Visible then
 			hintNames[n] = name
 			local label = shortNames[name] and (name .. " (" .. shortNames[name] .. ")") or name
-			hint.Text = descriptions[name] and (label .. "  -  " .. descriptions[name]) or label
+			hint.Text = usage[name] and (label .. "  " .. usage[name]) or label
 			fadeIn(hint, (n - 1) * 0.05)
 		end
 	end
@@ -2388,4 +2385,22 @@ do
 		keyConn:Disconnect()
 		placeConn:Disconnect()
 	end)
+end
+
+-- ===== ПОДСКАЗКИ (name) / (number) В СПИСКЕ КОМАНД =====
+
+for _, label in mainWindow:FindFirstChildOfClass("ScrollingFrame"):GetChildren() do
+	if not label:IsA("TextLabel") or label.Text:find("=") then continue end
+	if label.Text == "vigot (players)" then
+		label.Text = "vigot"
+		continue
+	end
+	local parts = label.Text:split(" / ")
+	for n, part in parts do
+		local name, rest = part:match("^(%a+)(.*)$")
+		if name and usage[name] and (rest == "" or rest == " N" or rest == " name" or rest == " symbol") then
+			parts[n] = name .. " " .. usage[name]
+		end
+	end
+	label.Text = table.concat(parts, " / ")
 end
