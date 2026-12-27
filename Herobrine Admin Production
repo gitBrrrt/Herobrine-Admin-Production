@@ -893,7 +893,6 @@ local anti = { fling = false, slap = false, ragdoll = false, kill = false, bring
 local changedParts = {} -- parts whose collisions we turned off
 local safeCF, lastPos, lastChar = nil, nil, nil
 local blocked, lastNotice = 0, 0 -- blocked parts counter
-local holdUntil = 0
 local pauseUntil = 0 -- no rollback during your own teleport
 
 local function allowTeleport()
@@ -906,6 +905,24 @@ local function ghost(part)
 		if not changedParts[part] then changedParts[part] = { part.CanCollide, part.CanTouch } end
 		part.CanCollide = false
 		part.CanTouch = false
+	end
+end
+
+local touchOff = {} -- kill parts whose touch we turned off
+
+local function restoreTouch()
+	for part in touchOff do part.CanTouch = true end
+	table.clear(touchOff)
+end
+
+local function blockTouch(char, root)
+	local reach = 25 + root.AssemblyLinearVelocity.Magnitude * 0.25
+	for _, part in workspace:GetPartBoundsInRadius(root.Position, reach) do
+		if part.CanTouch and not part:IsDescendantOf(char) and not part:IsA("SpawnLocation")
+			and not part:FindFirstAncestorOfClass("Tool") and part:FindFirstChildOfClass("TouchTransmitter") then
+			touchOff[part] = true
+			part.CanTouch = false
+		end
 	end
 end
 
@@ -977,6 +994,7 @@ local antiStepped = RunService.Stepped:Connect(function()
 
 	-- ring parts and fling parts
 	if anti.kill or anti.fling then blockParts(char, root) end
+	if anti.kill then blockTouch(char, root) end
 end)
 
 -- after physics: velocity, position, ragdoll, fall
@@ -1029,21 +1047,18 @@ local antiHeartbeat = RunService.Heartbeat:Connect(function(dt)
 	local flung = false
 	if (anti.fling or anti.kill) and not flying and not hum.SeatPart then
 		local v = root.AssemblyLinearVelocity
-		local limit = math.max(100, hum.WalkSpeed * 2, hum.JumpPower * 1.5)
-		local thrown = Vector3.new(v.X, math.max(v.Y, 0), v.Z).Magnitude > limit
-		local spun = not spinner and root.AssemblyAngularVelocity.Magnitude > 25
-		local void = root.Position.Y < workspace.FallenPartsDestroyHeight + 50
-		if thrown or spun or void then
-			holdUntil = os.clock() + 0.3 -- hold in place until the attack ends
-		end
-		if os.clock() < holdUntil then
+		local limit = math.max(250, hum.WalkSpeed * 3, hum.JumpPower * 2)
+		if Vector3.new(v.X, math.max(v.Y, 0), v.Z).Magnitude > limit then
 			flung = true
-			for _, part in char:GetDescendants() do
-				if part:IsA("BasePart") then
-					part.AssemblyLinearVelocity = Vector3.zero
-					part.AssemblyAngularVelocity = Vector3.zero
-				end
-			end
+			local walk = hum.MoveDirection * hum.WalkSpeed
+			root.AssemblyLinearVelocity = Vector3.new(walk.X, math.min(v.Y, 0), walk.Z)
+		end
+		if not spinner and root.AssemblyAngularVelocity.Magnitude > 50 then
+			flung = true
+			root.AssemblyAngularVelocity = Vector3.zero
+		end
+		if root.Position.Y < workspace.FallenPartsDestroyHeight + 50 then
+			flung = true
 			moveBack(root)
 		end
 	end
@@ -1057,17 +1072,20 @@ local antiHeartbeat = RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 
-	-- slow down right before the ground
-	if anti.fall and not flying then
+	-- limit fall speed and stop sharply just above the ground
+	if anti.fall and not flying and not hum.SeatPart then
 		local v = root.AssemblyLinearVelocity
-		if v.Y < -50 then
+		if v.Y < -30 then
 			local params = RaycastParams.new()
 			params.FilterType = Enum.RaycastFilterType.Exclude
 			params.FilterDescendantsInstances = { char }
 			params.RespectCanCollide = true
-			local reach = 8 - v.Y * math.max(dt, 1 / 60) * 3
+			local reach = 10 - v.Y * math.max(dt, 1 / 60) * 6
 			if workspace:Raycast(root.Position, Vector3.new(0, -reach, 0), params) then
-				root.AssemblyLinearVelocity = Vector3.new(v.X, -10, v.Z)
+				root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+				hum:ChangeState(Enum.HumanoidStateType.Landed)
+			elseif v.Y < -60 then
+				root.AssemblyLinearVelocity = Vector3.new(v.X, -60, v.Z)
 			end
 		end
 	end
@@ -1096,6 +1114,7 @@ local function setAnti(key, on)
 		return
 	end
 	if not (anti.fling or anti.slap or anti.kill) then restoreParts() end
+	if key == "kill" then restoreTouch() end
 	if key == "ragdoll" then
 		local _, hum = getChar()
 		if hum then setStates(hum, true) end
