@@ -16,7 +16,7 @@ local settings_ = { prefix = ";", autoClear = false, keepStats = false, particle
 	notify = true, alpha = 0.35, corner = 2, noteX = 0, noteY = 0,
 	color = 1, textSize = 0, autostart = "", font = "", binds = {} }
 
--- ===== СОХРАНЕНИЕ =====
+-- ===== SAVING AND LOADING =====
 local HttpService = game:GetService("HttpService")
 local SAVE_FILE = "HA_Settings.json"
 local saved = {}
@@ -48,14 +48,14 @@ local gui = make("ScreenGui", {
 }, playerGui)
 while gui.AbsoluteSize.X == 0 do task.wait() end
 
-local GUI_ALPHA = settings_.alpha -- прозрачность всех окон админа
-local CMD_ALPHA = 0.27 -- прозрачность плашки CMD
+local GUI_ALPHA = settings_.alpha -- transparency of all admin windows
+local CMD_ALPHA = 0.27 -- CMD box transparency
 
-local CORNER = settings_.corner -- 0 = совсем острые углы
+local CORNER = settings_.corner -- 0 = fully sharp corners
 
 local function style(obj, radius)
 	obj.BackgroundTransparency = GUI_ALPHA
-	-- круг HA остается круглым, у всего остального острые углы
+	-- the HA circle stays round, everything else is sharp
 	local corner = obj.Name == "HACircle" and radius or UDim.new(0, CORNER)
 	make("UICorner", { CornerRadius = corner }, obj)
 	make("UIStroke", { Color = WHITE, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, obj)
@@ -427,7 +427,7 @@ local function showCmd(message)
 	usedId += 1
 	local id = usedId
 	usedBox.Text = "CMD | " .. message
-	-- прячем и показываем заново, чтобы частицы каждый раз вылетали из круга
+	-- hide and show again so particles fly from the circle every time
 	stopEffect(usedBox)
 	usedBox.Visible = false
 	appear(usedBox)
@@ -884,16 +884,17 @@ local function showPlayerInfo()
 	end)
 end
 
--- ===== ЗАЩИТА (ANTI) =====
+-- ===== PROTECTION (ANTI) =====
 
 local VirtualUser = nil
 pcall(function() VirtualUser = game:GetService("VirtualUser") end)
 
 local anti = { fling = false, slap = false, ragdoll = false, kill = false, bring = false, fall = false, afk = false }
-local changedParts = {} -- чужие части, которым мы отключили столкновения
+local changedParts = {} -- parts whose collisions we turned off
 local safeCF, lastPos, lastChar = nil, nil, nil
-local blocked, lastNotice = 0, 0 -- счетчик отбитых партов
-local pauseUntil = 0 -- пока идет твой телепорт, назад не возвращаем
+local blocked, lastNotice = 0, 0 -- blocked parts counter
+local holdUntil = 0
+local pauseUntil = 0 -- no rollback during your own teleport
 
 local function allowTeleport()
 	pauseUntil = os.clock() + 3
@@ -943,7 +944,7 @@ local function blockParts(char, root)
 			local spin = part.AssemblyAngularVelocity.Magnitude
 			local speed = part.AssemblyLinearVelocity.Magnitude
 			if changedParts[part] then
-				ghost(part) -- игра могла снова включить столкновение
+				ghost(part) -- the game may have turned collision back on
 			elseif spin > 20 or speed > 30 then
 				ghost(part)
 				if changedParts[part] then found += 1 end
@@ -954,12 +955,12 @@ local function blockParts(char, root)
 		blocked += found
 		if os.clock() - lastNotice > 2 then
 			lastNotice = os.clock()
-			notify("Anti kill: blocked " .. blocked .. " parts")
+			notify("Blocked parts: " .. blocked)
 		end
 	end
 end
 
--- до физики: столкновения
+-- before physics: collisions
 local antiStepped = RunService.Stepped:Connect(function()
 	local char, _, root = getChar()
 	if not root then return end
@@ -974,11 +975,11 @@ local antiStepped = RunService.Stepped:Connect(function()
 		end
 	end
 
-	-- ринг партс и софт парты: всё, что быстро крутится или летит рядом
-	if anti.kill then blockParts(char, root) end
+	-- ring parts and fling parts
+	if anti.kill or anti.fling then blockParts(char, root) end
 end)
 
--- после физики: скорость, позиция, регдолл, падение
+-- after physics: velocity, position, ragdoll, fall
 local antiHeartbeat = RunService.Heartbeat:Connect(function(dt)
 	local char, hum, root = getChar()
 	if not (hum and root) or hum.Health <= 0 then return end
@@ -987,7 +988,7 @@ local antiHeartbeat = RunService.Heartbeat:Connect(function(dt)
 		allowTeleport()
 	end
 
-	if anti.kill then blockParts(char, root) end
+	if anti.kill or anti.fling then blockParts(char, root) end
 
 	if anti.ragdoll then
 		setStates(hum, false)
@@ -1026,19 +1027,28 @@ local antiHeartbeat = RunService.Heartbeat:Connect(function(dt)
 	end
 
 	local flung = false
-	if (anti.fling or anti.kill) and not flying then
-		local limit = math.max(250, hum.WalkSpeed * 3, hum.JumpPower * 2)
+	if (anti.fling or anti.kill) and not flying and not hum.SeatPart then
 		local v = root.AssemblyLinearVelocity
+		local limit = math.max(100, hum.WalkSpeed * 2, hum.JumpPower * 1.5)
 		local thrown = Vector3.new(v.X, math.max(v.Y, 0), v.Z).Magnitude > limit
-		local spun = not spinner and root.AssemblyAngularVelocity.Magnitude > 60
+		local spun = not spinner and root.AssemblyAngularVelocity.Magnitude > 25
 		local void = root.Position.Y < workspace.FallenPartsDestroyHeight + 50
 		if thrown or spun or void then
+			holdUntil = os.clock() + 0.3 -- hold in place until the attack ends
+		end
+		if os.clock() < holdUntil then
 			flung = true
+			for _, part in char:GetDescendants() do
+				if part:IsA("BasePart") then
+					part.AssemblyLinearVelocity = Vector3.zero
+					part.AssemblyAngularVelocity = Vector3.zero
+				end
+			end
 			moveBack(root)
 		end
 	end
 
-	-- резкий телепорт чужим скриптом
+	-- sudden teleport by another script
 	if anti.bring and os.clock() > pauseUntil and not flying and tpSpeed == 0 and lastPos and safeCF then
 		local allowed = 30 + math.max(hum.WalkSpeed, root.AssemblyLinearVelocity.Magnitude) * dt * 3
 		if (root.Position - lastPos).Magnitude > allowed then
@@ -1047,7 +1057,7 @@ local antiHeartbeat = RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 
-	-- гасим скорость прямо перед землёй
+	-- slow down right before the ground
 	if anti.fall and not flying then
 		local v = root.AssemblyLinearVelocity
 		if v.Y < -50 then
@@ -1063,19 +1073,20 @@ local antiHeartbeat = RunService.Heartbeat:Connect(function(dt)
 	end
 
 	lastPos = root.Position
-	if not flung and hum.FloorMaterial ~= Enum.Material.Air and root.AssemblyLinearVelocity.Magnitude < 100 + hum.WalkSpeed then
+	if not flung and hum.FloorMaterial ~= Enum.Material.Air and root.AssemblyLinearVelocity.Magnitude < hum.WalkSpeed * 1.5 + 10
+		and root.AssemblyAngularVelocity.Magnitude < 10 then
 		safeCF = root.CFrame
 	end
 end)
 
--- анти афк: срабатывает каждый раз, когда Roblox считает тебя неактивным
+-- anti afk: runs every time Roblox marks you idle
 local idleConn = player.Idled:Connect(function()
 	if not anti.afk then return end
 	local ok = pcall(function()
 		VirtualUser:CaptureController()
 		VirtualUser:ClickButton2(Vector2.zero)
 	end)
-	if not ok then warn("HA: antiafk недоступен в этом запуске") end
+	if not ok then warn("HA: antiafk is not available here") end
 end)
 
 local function setAnti(key, on)
@@ -1390,7 +1401,7 @@ local function run(text)
 	end
 	name = aliases[name] or name
 
-	-- Сначала проверяем url1 команды (Shashlik style)
+	-- check url1 commands first
 	if url1[name] then
 		local result = url1[name]()
 		showUsed(name)
@@ -1616,10 +1627,10 @@ end)
 
 print("Herobrine Admin (Shashlik-style commands) loaded!")
 
--- ===== НАСТРОЙКИ: ПЕРЕТАСКИВАНИЕ, ПОИСК, СОХРАНЕНИЕ =====
+-- ===== SETTINGS: DRAGGING, SEARCH, SAVING =====
 
 do
-	-- все уведомления двигаются вместе, место запоминается
+	-- all notifications move together and keep their place
 	local notes = { [usedBox] = 40, [info] = 174 }
 	local welcomeBox = gui:FindFirstChild("HAWelcome")
 	if welcomeBox then notes[welcomeBox] = 72 end
@@ -1650,7 +1661,7 @@ do
 	end)
 	placeNotes()
 
-	-- прозрачность и углы меняются сразу
+	-- apply transparency and corners instantly
 	local function applyLook()
 		GUI_ALPHA, CORNER = settings_.alpha, settings_.corner
 		for _, obj in gui:GetDescendants() do
@@ -1684,7 +1695,7 @@ do
 	end
 	row("Notify position", "TextButton", "Reset").Activated:Connect(resetNotes)
 
-	-- применяем сохраненное
+	-- apply saved values
 	if type(saved.anti) == "table" then
 		for key in anti do
 			if saved.anti[key] == true then setAnti(key, true) end
@@ -1718,7 +1729,7 @@ do
 		return ok
 	end
 
-	-- кнопка свернуть
+	-- minimize button
 	local function addMinimize(window)
 		local full, small = window.Size, false
 		local button = make("TextButton", {
@@ -1736,7 +1747,7 @@ do
 	addMinimize(mainWindow)
 	addMinimize(settingsWindow)
 
-	-- поиск по командам
+	-- command search
 	local list = mainWindow:FindFirstChildOfClass("ScrollingFrame")
 	list.Position, list.Size = UDim2.fromOffset(10, 58), UDim2.new(1, -16, 1, -66)
 	local search = make("TextBox", {
@@ -1775,7 +1786,7 @@ do
 		endConn:Disconnect()
 	end)
 
-	-- автосохранение и обновление окна настроек
+	-- autosave and settings refresh
 	task.spawn(function()
 		while gui.Parent do
 			for key, button in antiButtons do button.Text = anti[key] and "ON" or "OFF" end
@@ -1789,7 +1800,7 @@ do
 	end)
 end
 
--- ===== ГЛАВНАЯ ИНФОРМАЦИЯ И ВНЕШНИЙ ВИД В SETTINGS =====
+-- ===== GENERAL INFO AND LOOK =====
 
 do
 	local function infoRow(label, order)
@@ -1855,7 +1866,7 @@ do
 	end)
 	autoBox.FocusLost:Connect(function() settings_.autostart = autoBox.Text end)
 
-	-- ===== ОКНО ИГРОКОВ (vigot) =====
+	-- ===== PLAYERS WINDOW (vigot) =====
 
 	local playersWindow = makeWindow("ViGot - Players", 240, 220)
 	rightSide(playersWindow)
@@ -1952,7 +1963,7 @@ do
 		end
 	end)
 
-	-- автозапуск команд через запятую
+	-- autostart commands, separated by commas
 	task.defer(function()
 		local blocked = { rejoin = true, reset = true, rs = true, rj = true, refresh = true, re = true, exit = true }
 		for command in settings_.autostart:gmatch("[^,]+") do
@@ -1962,7 +1973,7 @@ do
 	end)
 end
 
--- ===== УВЕДОМЛЕНИЯ КАК В NAMELESS, СТАРТОВОЕ ОКНО, ШРИФТЫ =====
+-- ===== NOTIFICATIONS, START WINDOW, FONTS =====
 
 do
 	local holder = make("Frame", {
@@ -1986,7 +1997,7 @@ do
 		holder.Position = UDim2.new(1, -8 + settings_.noteX, 0, 40 + settings_.noteY)
 	end)
 
-	-- окно с крестиком и полоской времени
+	-- window with a close button and a time bar
 	local function card(parent, width, height, title, message, duration)
 		local box = make("Frame", {
 			Size = UDim2.fromOffset(width, height), BackgroundColor3 = circle.BackgroundColor3,
@@ -2034,7 +2045,7 @@ do
 		table.sort(cards, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
 		for n = 1, #cards - 4 do cards[n]:Destroy() end
 
-		-- частицы из круга к новому уведомлению
+		-- particles from the circle to the new notification
 		if settings_.particles then
 			local proxy = make("Frame", {
 				AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(200, 50),
@@ -2047,7 +2058,7 @@ do
 	notify = function(text) push("HA", text, 3) end
 	showCmd = function(message) push("CMD", "CMD | " .. message, 3) end
 
-	-- стартовое окно по центру
+	-- start window in the center
 	local executor = "Unknown"
 	pcall(function() executor = identifyexecutor() end)
 	local start = card(gui, 250, 128, "HA - Herobrine Admin", "", 10)
@@ -2068,7 +2079,7 @@ do
 		if ok and data and data.Name and text.Parent then fill(data.Name) end
 	end)
 
-	-- шрифты (кнопка Aa)
+	-- fonts (Aa button)
 	local fontNames = {
 		"Default", "Gotham", "GothamBold", "SourceSans", "Roboto", "RobotoMono", "Code", "Ubuntu",
 		"Nunito", "Oswald", "TitilliumWeb", "Michroma", "SciFi", "Arcade", "Cartoon", "Fantasy",
@@ -2132,7 +2143,7 @@ do
 	end)
 end
 
--- ===== FREECAM, SERVERHOP, CHECKP, МЕНЮ С ВКЛАДКАМИ =====
+-- ===== FREECAM, SERVERHOP, CHECKP, MENU =====
 
 do
 	local function addCommand(name, list, action)
@@ -2145,7 +2156,7 @@ do
 		}, mainWindow:FindFirstChildOfClass("ScrollingFrame"))
 	end
 
-	-- fly: повторный ввод выключает
+	-- fly: typing it again turns it off
 	commands.fly = function()
 		if isShown(flyButton) then commands.unfly() else appear(flyButton) end
 	end
@@ -2209,7 +2220,7 @@ do
 	addCommand("unfreecam", commands, stopFreecam)
 	local removingConn = player.CharacterRemoving:Connect(stopFreecam)
 
-	-- serverhop: сервер, где меньше всего игроков
+	-- serverhop: the server with the fewest players
 	addCommand("serverhop", commands, function()
 		task.spawn(function()
 			local ok, best = pcall(function()
@@ -2231,7 +2242,7 @@ do
 		end)
 	end)
 
-	-- checkp: возрождаешься там, где прописал команду
+	-- checkp: respawn where you used the command
 	local checkpoint = nil
 	addCommand("checkp", commands, function()
 		local _, _, root = getChar()
@@ -2252,8 +2263,8 @@ do
 		end
 	end)
 
-	-- ===== МЕНЮ ≡ =====
-	local menu = makeWindow("HA Menu", 300, 260)
+	-- ===== SETTINGS MENU =====
+	local menu = makeWindow("HA Manage settings", 320, 240)
 	rightSide(menu)
 	table.insert(sideWindows, menu)
 
@@ -2264,50 +2275,40 @@ do
 			tabButtons[key].BackgroundColor3 = key == name and Color3.fromRGB(100, 100, 100) or DARK_GRAY
 		end
 	end
-	for n, name in { "Общее", "Вид", "Бинды", "Перс", "Защита" } do
+	for n, name in { "General", "Look", "Binds" } do
 		local tab = make("TextButton", {
-			Position = UDim2.new((n - 1) / 5, 3, 0, 32), Size = UDim2.new(0.2, -6, 0, 22),
-			BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 10, Text = name,
+			Position = UDim2.fromOffset(8, 34 + (n - 1) * 34), Size = UDim2.fromOffset(70, 28),
+			BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 11, Text = name,
 		}, menu)
 		style(tab, UDim.new(0, CORNER))
 		local page = makeScroll(menu)
-		page.Position, page.Size = UDim2.fromOffset(10, 58), UDim2.new(1, -16, 1, -64)
+		page.Position, page.Size = UDim2.fromOffset(86, 34), UDim2.new(1, -92, 1, -40)
 		page.Visible = false
 		pages[name], tabButtons[name] = page, tab
 		tab.Activated:Connect(function() openTab(name) end)
 	end
 
-	-- переносим строки из старого окна настроек по вкладкам
+	-- move rows from the old settings window into tabs
 	local places = {
-		["Prefix"] = "Общее", ["Auto clear input"] = "Общее", ["Notifications"] = "Общее",
-		["Notify position"] = "Общее", ["Autostart"] = "Общее", ["All settings"] = "Общее",
-		["User"] = "Общее", ["Game"] = "Общее", ["FPS"] = "Общее", ["Ping"] = "Общее", ["Players"] = "Общее",
-		["Particles"] = "Вид", ["Color"] = "Вид", ["Transparency %"] = "Вид", ["Corner size"] = "Вид",
-		["Text size (-2..4)"] = "Вид", ["Font"] = "Вид",
+		["Prefix"] = "General", ["Auto clear input"] = "General", ["Notifications"] = "General",
+		["Notify position"] = "General", ["Autostart"] = "General", ["All settings"] = "General",
+		["User"] = "General", ["Game"] = "General", ["FPS"] = "General", ["Ping"] = "General", ["Players"] = "General",
+		["Particles"] = "Look", ["Color"] = "Look", ["Transparency %"] = "Look", ["Corner size"] = "Look",
+		["Text size (-2..4)"] = "Look", ["Font"] = "Look",
 	}
 	for _, holder in settingsList:GetChildren() do
 		if holder:IsA("Frame") then
 			local label = holder:FindFirstChildOfClass("TextLabel")
-			holder.Parent = pages[label and places[label.Text] or "Перс"]
+			local page = label and pages[places[label.Text]]
+			if page then holder.Parent = page end
 		end
 	end
 
-	-- защита
-	local antiRows = {}
-	for _, item in { { "fling", "AntiFling" }, { "afk", "AntiAFK" }, { "slap", "AntiSlap" },
-		{ "ragdoll", "AntiRagdoll" }, { "kill", "AntiKill" }, { "bring", "AntiBring" }, { "fall", "AntiFallDmg" } } do
-		local key = item[1]
-		local button = row(item[2], "TextButton", "OFF")
-		button.Parent.Parent = pages["Защита"]
-		antiRows[key] = button
-		button.Activated:Connect(function() setAnti(key, not anti[key]) end)
-	end
-
-	-- бинды: клавиша или кнопка на экране
-	local keyBox = row("Key (пусто = кнопка)", "TextBox", "")
+	-- binds: a key or an on-screen button
+	local keyBox = row("Key (empty = button)", "TextBox", "")
 	local commandBox = row("Command", "TextBox", "")
 	local addButton = row("Bind", "TextButton", "Add")
-	for _, control in { keyBox, commandBox, addButton } do control.Parent.Parent = pages["Бинды"] end
+	for _, control in { keyBox, commandBox, addButton } do control.Parent.Parent = pages["Binds"] end
 	keyBox.ClearTextOnFocus, commandBox.ClearTextOnFocus = false, false
 
 	local bindRows, screenButtons = {}, {}
@@ -2319,7 +2320,7 @@ do
 		local buttons = 0
 		for n, bind in settings_.binds do
 			local remove = row((bind.key == "" and "button" or bind.key) .. ": " .. bind.command, "TextButton", "X")
-			remove.Parent.Parent = pages["Бинды"]
+			remove.Parent.Parent = pages["Binds"]
 			table.insert(bindRows, remove.Parent)
 			remove.Activated:Connect(function()
 				table.remove(settings_.binds, n)
@@ -2353,41 +2354,21 @@ do
 	end)
 	rebuildBinds()
 
-	-- кнопка ≡ рядом с кругом HA
-	local menuButton = make("TextButton", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(SIZE, SIZE), BackgroundColor3 = BLACK,
-		Text = "≡", TextColor3 = WHITE, TextSize = 16, ZIndex = 5,
-	}, gui)
-	menuButton.Name = "HACircle"
-	style(menuButton, UDim.new(1, 0))
-	menuButton.BackgroundColor3 = circle.BackgroundColor3
 	for _, window in sideWindows do window.BackgroundColor3 = circle.BackgroundColor3 end
 
-	local function openMenu()
-		if isShown(menu) then vanish(menu) else openWindow(menu) end
-	end
-	menuButton.Activated:Connect(openMenu)
 	commands.settings = function() openWindow(menu) end
-	openTab("Общее")
+	openTab("General")
 
-	local placeConn = RunService.Heartbeat:Connect(function()
-		local p = circle.Position
-		local side = p.X.Offset > gui.AbsoluteSize.X - 60 and -34 or 34
-		menuButton.Position = UDim2.fromOffset(p.X.Offset + side, p.Y.Offset)
-		menuButton.Visible = circle.Visible
-		for key, button in antiRows do button.Text = anti[key] and "ON" or "OFF" end
-	end)
 
 	gui.Destroying:Connect(function()
 		stopFreecam()
 		removingConn:Disconnect()
 		checkConn:Disconnect()
 		keyConn:Disconnect()
-		placeConn:Disconnect()
 	end)
 end
 
--- ===== ПОДСКАЗКИ (name) / (number) В СПИСКЕ КОМАНД =====
+-- ===== ARGUMENT HINTS IN THE COMMAND LIST =====
 
 for _, label in mainWindow:FindFirstChildOfClass("ScrollingFrame"):GetChildren() do
 	if not label:IsA("TextLabel") or label.Text:find("=") then continue end
