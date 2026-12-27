@@ -14,7 +14,7 @@ local FIELD_Y, CLEAR_DELAY = 0.42, 2
 
 local settings_ = { prefix = ";", autoClear = false, keepStats = false, particles = true,
 	notify = true, alpha = 0.35, corner = 2, noteX = 0, noteY = 0,
-	color = 1, textSize = 0, autostart = "", font = "" }
+	color = 1, textSize = 0, autostart = "", font = "", binds = {} }
 
 -- ===== СОХРАНЕНИЕ =====
 local HttpService = game:GetService("HttpService")
@@ -99,7 +99,7 @@ style(field, UDim.new(0, 6))
 local input = make("TextBox", {
 	Position = UDim2.fromOffset(18, 0), Size = UDim2.new(1, -36, 1, 0),
 	BackgroundTransparency = 1, TextColor3 = WHITE,
-	PlaceholderText = "Type a command...", Text = "",
+	PlaceholderText = "HA-Herobrine ADM Welcome", Text = "",
 	TextSize = 9, ClearTextOnFocus = false, ZIndex = 3,
 }, field)
 
@@ -333,7 +333,7 @@ local function makeScroll(window)
 		ScrollBarThickness = 6, ScrollBarImageColor3 = WHITE,
 		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	}, window)
-	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }, scroll)
+	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }, scroll)
 	return scroll
 end
 
@@ -527,6 +527,7 @@ local function stopFly()
 	if not flying then return end
 	local f = flying
 	flying = nil
+	flyButton.Text = "Fly"
 	f.conn:Disconnect()
 	f.velocity:Destroy()
 	f.gyro:Destroy()
@@ -567,6 +568,7 @@ local function startFly()
 		root.AssemblyAngularVelocity = Vector3.zero
 	end)
 
+	flyButton.Text = "UnFly"
 	flying = { conn = conn, velocity = velocity, gyro = gyro, hum = hum, root = root, animate = animate }
 end
 
@@ -1451,7 +1453,7 @@ for short, full in aliases do shortNames[full] = short end
 
 for n, width in WIDTHS do
 	local hint = make("TextButton", {
-		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -4 - (n - 1) * 26),
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -8 - (n - 1) * 32),
 		Size = UDim2.fromOffset(width, 24), BackgroundColor3 = BLACK,
 		TextColor3 = WHITE, TextSize = 13, TextScaled = false,
 		TextTruncate = Enum.TextTruncate.AtEnd, Visible = false, ZIndex = 3,
@@ -2130,5 +2132,260 @@ do
 		endConn:Disconnect()
 		placeConn:Disconnect()
 		fontConn:Disconnect()
+	end)
+end
+
+-- ===== FREECAM, SERVERHOP, CHECKP, МЕНЮ С ВКЛАДКАМИ =====
+
+do
+	local function addCommand(name, list, action)
+		list[name] = action
+		table.insert(names, name)
+		make("TextLabel", {
+			Size = UDim2.new(1, -10, 0, 22), LayoutOrder = 500 + #names,
+			BackgroundTransparency = 1, Text = name, TextColor3 = WHITE, TextSize = 12,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}, mainWindow:FindFirstChildOfClass("ScrollingFrame"))
+	end
+
+	-- fly: повторный ввод выключает
+	commands.fly = function()
+		if isShown(flyButton) then commands.unfly() else appear(flyButton) end
+	end
+
+	-- freecam
+	local free = nil
+	local function stopFreecam()
+		if not free then return end
+		local f = free
+		free = nil
+		f.step:Disconnect()
+		f.look:Disconnect()
+		if f.root.Parent then f.root.Anchored = f.anchored end
+		local camera = workspace.CurrentCamera
+		camera.CameraType = Enum.CameraType.Custom
+		local _, hum = getChar()
+		if hum then camera.CameraSubject = hum end
+		UIS.MouseBehavior = Enum.MouseBehavior.Default
+	end
+
+	local function startFreecam(speed)
+		stopFreecam()
+		stopFly()
+		local _, _, root = getChar()
+		if not root then return end
+		local controls = require(player.PlayerScripts:WaitForChild("PlayerModule")):GetControls()
+		local camera = workspace.CurrentCamera
+		local position = camera.CFrame.Position
+		local pitch, yaw = camera.CFrame:ToOrientation()
+		local anchored = root.Anchored
+		root.Anchored = true
+		camera.CameraType = Enum.CameraType.Scriptable
+		local look = UIS.InputChanged:Connect(function(i, processed)
+			local mouse = i.UserInputType == Enum.UserInputType.MouseMovement
+				and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+			if mouse or (i.UserInputType == Enum.UserInputType.Touch and not processed) then
+				yaw -= i.Delta.X * 0.005
+				pitch = math.clamp(pitch - i.Delta.Y * 0.005, -1.5, 1.5)
+			end
+		end)
+		local step = RunService.RenderStepped:Connect(function(dt)
+			UIS.MouseBehavior = UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+				and Enum.MouseBehavior.LockCurrentPosition or Enum.MouseBehavior.Default
+			local turn = CFrame.fromOrientation(pitch, yaw, 0)
+			local move = controls:GetMoveVector()
+			local up = 0
+			if not UIS:GetFocusedTextBox() then
+				up = (UIS:IsKeyDown(Enum.KeyCode.E) and 1 or 0) - (UIS:IsKeyDown(Enum.KeyCode.Q) and 1 or 0)
+			end
+			position += (turn.RightVector * move.X - turn.LookVector * move.Z + Vector3.yAxis * up) * speed * dt
+			camera.CameraType = Enum.CameraType.Scriptable
+			camera.CFrame = CFrame.new(position) * turn
+		end)
+		free = { step = step, look = look, root = root, anchored = anchored }
+	end
+
+	addCommand("freecam", textCommands, function(value)
+		local speed = tonumber(value)
+		if free and not speed then stopFreecam() else startFreecam(math.clamp(speed or 50, 1, 1000)) end
+	end)
+	addCommand("unfreecam", commands, stopFreecam)
+	local removingConn = player.CharacterRemoving:Connect(stopFreecam)
+
+	-- serverhop: сервер, где меньше всего игроков
+	addCommand("serverhop", commands, function()
+		task.spawn(function()
+			local ok, best = pcall(function()
+				local url = "https://games.roblox.com/v1/games/" .. game.PlaceId
+					.. "/servers/Public?sortOrder=Asc&limit=100"
+				local found = nil
+				for _, server in HttpService:JSONDecode(game:HttpGet(url)).data do
+					if server.id ~= game.JobId and server.playing and server.playing < server.maxPlayers
+						and (not found or server.playing < found.playing) then
+						found = server
+					end
+				end
+				return found
+			end)
+			if not ok then return notify("Serverhop is not available") end
+			if not best then return notify("No other servers") end
+			notify("Joining server, players: " .. best.playing)
+			TeleportService:TeleportToPlaceInstance(game.PlaceId, best.id, player)
+		end)
+	end)
+
+	-- checkp: возрождаешься там, где прописал команду
+	local checkpoint = nil
+	addCommand("checkp", commands, function()
+		local _, _, root = getChar()
+		if not root then return end
+		checkpoint = root.CFrame
+		notify("Checkpoint saved")
+	end)
+	addCommand("uncheckp", commands, function()
+		checkpoint = nil
+		notify("Checkpoint removed")
+	end)
+	local checkConn = player.CharacterAdded:Connect(function(char)
+		if not checkpoint or not char:WaitForChild("HumanoidRootPart", 10) then return end
+		task.wait(0.6)
+		if checkpoint and char.Parent then
+			allowTeleport()
+			char:PivotTo(checkpoint)
+		end
+	end)
+
+	-- ===== МЕНЮ ≡ =====
+	local menu = makeWindow("HA Menu", 300, 260)
+	rightSide(menu)
+	table.insert(sideWindows, menu)
+
+	local pages, tabButtons = {}, {}
+	local function openTab(name)
+		for key, page in pages do
+			page.Visible = key == name
+			tabButtons[key].BackgroundColor3 = key == name and Color3.fromRGB(100, 100, 100) or DARK_GRAY
+		end
+	end
+	for n, name in { "Общее", "Вид", "Бинды", "Перс", "Защита" } do
+		local tab = make("TextButton", {
+			Position = UDim2.new((n - 1) / 5, 3, 0, 32), Size = UDim2.new(0.2, -6, 0, 22),
+			BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 10, Text = name,
+		}, menu)
+		style(tab, UDim.new(0, CORNER))
+		local page = makeScroll(menu)
+		page.Position, page.Size = UDim2.fromOffset(10, 58), UDim2.new(1, -16, 1, -64)
+		page.Visible = false
+		pages[name], tabButtons[name] = page, tab
+		tab.Activated:Connect(function() openTab(name) end)
+	end
+
+	-- переносим строки из старого окна настроек по вкладкам
+	local places = {
+		["Prefix"] = "Общее", ["Auto clear input"] = "Общее", ["Notifications"] = "Общее",
+		["Notify position"] = "Общее", ["Autostart"] = "Общее", ["All settings"] = "Общее",
+		["User"] = "Общее", ["Game"] = "Общее", ["FPS"] = "Общее", ["Ping"] = "Общее", ["Players"] = "Общее",
+		["Particles"] = "Вид", ["Color"] = "Вид", ["Transparency %"] = "Вид", ["Corner size"] = "Вид",
+		["Text size (-2..4)"] = "Вид", ["Font"] = "Вид",
+	}
+	for _, holder in settingsList:GetChildren() do
+		if holder:IsA("Frame") then
+			local label = holder:FindFirstChildOfClass("TextLabel")
+			holder.Parent = pages[label and places[label.Text] or "Перс"]
+		end
+	end
+
+	-- защита
+	local antiRows = {}
+	for _, item in { { "fling", "AntiFling" }, { "afk", "AntiAFK" }, { "slap", "AntiSlap" },
+		{ "ragdoll", "AntiRagdoll" }, { "kill", "AntiKill" }, { "bring", "AntiBring" }, { "fall", "AntiFallDmg" } } do
+		local key = item[1]
+		local button = row(item[2], "TextButton", "OFF")
+		button.Parent.Parent = pages["Защита"]
+		antiRows[key] = button
+		button.Activated:Connect(function() setAnti(key, not anti[key]) end)
+	end
+
+	-- бинды: клавиша или кнопка на экране
+	local keyBox = row("Key (пусто = кнопка)", "TextBox", "")
+	local commandBox = row("Command", "TextBox", "")
+	local addButton = row("Bind", "TextButton", "Add")
+	for _, control in { keyBox, commandBox, addButton } do control.Parent.Parent = pages["Бинды"] end
+	keyBox.ClearTextOnFocus, commandBox.ClearTextOnFocus = false, false
+
+	local bindRows, screenButtons = {}, {}
+	local function rebuildBinds()
+		for _, obj in bindRows do obj:Destroy() end
+		for _, obj in screenButtons do obj:Destroy() end
+		table.clear(bindRows)
+		table.clear(screenButtons)
+		local buttons = 0
+		for n, bind in settings_.binds do
+			local remove = row((bind.key == "" and "button" or bind.key) .. ": " .. bind.command, "TextButton", "X")
+			remove.Parent.Parent = pages["Бинды"]
+			table.insert(bindRows, remove.Parent)
+			remove.Activated:Connect(function()
+				table.remove(settings_.binds, n)
+				rebuildBinds()
+			end)
+			if bind.key == "" then
+				local b = make("TextButton", {
+					AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -56, 0.4, buttons * 34),
+					Size = UDim2.fromOffset(70, 30), BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE,
+					TextSize = 11, Text = bind.command, TextTruncate = Enum.TextTruncate.AtEnd,
+				}, gui)
+				style(b, UDim.new(0, CORNER))
+				b.Activated:Connect(function() run(bind.command) end)
+				table.insert(screenButtons, b)
+				buttons += 1
+			end
+		end
+	end
+	addButton.Activated:Connect(function()
+		local command = commandBox.Text:match("^%s*(.-)%s*$")
+		if command == "" then return notify("Write a command") end
+		table.insert(settings_.binds, { key = keyBox.Text:gsub("%s", ""):lower(), command = command })
+		keyBox.Text, commandBox.Text = "", ""
+		rebuildBinds()
+	end)
+	local keyConn = UIS.InputBegan:Connect(function(i, processed)
+		if processed or i.UserInputType ~= Enum.UserInputType.Keyboard then return end
+		for _, bind in settings_.binds do
+			if bind.key == i.KeyCode.Name:lower() then run(bind.command) end
+		end
+	end)
+	rebuildBinds()
+
+	-- кнопка ≡ рядом с кругом HA
+	local menuButton = make("TextButton", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(SIZE, SIZE), BackgroundColor3 = BLACK,
+		Text = "≡", TextColor3 = WHITE, TextSize = 16, ZIndex = 5,
+	}, gui)
+	menuButton.Name = "HACircle"
+	style(menuButton, UDim.new(1, 0))
+	menuButton.BackgroundColor3 = circle.BackgroundColor3
+	for _, window in sideWindows do window.BackgroundColor3 = circle.BackgroundColor3 end
+
+	local function openMenu()
+		if isShown(menu) then vanish(menu) else openWindow(menu) end
+	end
+	menuButton.Activated:Connect(openMenu)
+	commands.settings = function() openWindow(menu) end
+	openTab("Общее")
+
+	local placeConn = RunService.Heartbeat:Connect(function()
+		local p = circle.Position
+		local side = p.X.Offset > gui.AbsoluteSize.X - 60 and -34 or 34
+		menuButton.Position = UDim2.fromOffset(p.X.Offset + side, p.Y.Offset)
+		menuButton.Visible = circle.Visible
+		for key, button in antiRows do button.Text = anti[key] and "ON" or "OFF" end
+	end)
+
+	gui.Destroying:Connect(function()
+		stopFreecam()
+		removingConn:Disconnect()
+		checkConn:Disconnect()
+		keyConn:Disconnect()
+		placeConn:Disconnect()
 	end)
 end
