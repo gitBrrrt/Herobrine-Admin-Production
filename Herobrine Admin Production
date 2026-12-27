@@ -1,22 +1,6 @@
-<roblox version="4">
-<Item class="Script" referent="RBX0">
-<Properties><string name="Name">HA_Server</string><ProtectedString name="Source">-- HA Server Moderation
--- Put this Script into ServerScriptService of YOUR game.
--- Put a LocalScript named HAAdmin inside this Script, tick Disabled,
--- and paste Herobrine_Admin_Production.lua into it.
---
--- Owner and buyers:  fg name (fling), fg (all flagged), tf (touch fling)
--- Owner only:        !kick name, !ban name (turn on Players.BanningEnabled in Studio)
-
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
-
-local GAMEPASS_ID = 0 -- your admin Game Pass id
-
-local ADMINS = {
-	-- [123456789] = true, -- extra admin UserIds
-}
 
 if game:GetService("RunService"):IsStudio() then
 	ADMINS[-1] = true -- Player1 in a Studio test
