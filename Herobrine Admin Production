@@ -1,214 +1,4 @@
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local MarketplaceService = game:GetService("MarketplaceService")
-
-if game:GetService("RunService"):IsStudio() then
-	ADMINS[-1] = true -- Player1 in a Studio test
-end
-
-local touchOn, flagged, airTime, flung = {}, {}, {}, {}
-
-local function isAdmin(player)
-	return ADMINS[player.UserId] or (game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId)
-end
-
-local buyers, lastUse, loops = {}, {}, {}
-local BUYER_LOOP_SECONDS = 60 -- how long a buyer can keep one player flung
-
-local function hasAdmin(player)
-	return isAdmin(player) or buyers[player] == true
-end
-
-local remote = Instance.new("RemoteEvent")
-remote.Name = "HA_Mod"
-remote.Parent = ReplicatedStorage
-
-local function giveAdmin(player)
-	if player:FindFirstChild("PlayerGui") == nil then player:WaitForChild("PlayerGui", 10) end
-	local gui = player:FindFirstChild("PlayerGui")
-	local source = script:FindFirstChild("HAAdmin")
-	if not (gui and source) or gui:FindFirstChild("HALoader") then return end
-	local holder = Instance.new("ScreenGui")
-	holder.Name = "HALoader"
-	holder.ResetOnSpawn = false
-	local copy = source:Clone()
-	copy.Disabled = false
-	copy.Parent = holder
-	holder.Parent = gui
-end
-
-local function getRoot(player)
-	local char = player.Character
-	return char and char:FindFirstChild("HumanoidRootPart"), char and char:FindFirstChildOfClass("Humanoid")
-end
-
-local function find(name)
-	name = name:lower()
-	for _, player in Players:GetPlayers() do
-		if player.Name:lower() == name then return player end
-	end
-	for _, player in Players:GetPlayers() do
-		if player.Name:lower():sub(1, #name) == name or player.DisplayName:lower():sub(1, #name) == name then
-			return player
-		end
-	end
-	return nil
-end
-
-local function fling(target)
-	local root, hum = getRoot(target)
-	if not (root and hum) or isAdmin(target) or flung[target] then return end
-	flung[target] = true
-	hum.Sit = false
-	root.Anchored = false
-	pcall(function() root:SetNetworkOwner(nil) end) -- the cheater's client cannot resist
-	hum.PlatformStand = true
-	root.AssemblyLinearVelocity = Vector3.new(math.random(-600, 600), 900, math.random(-600, 600))
-	root.AssemblyAngularVelocity = Vector3.new(80, 80, 80)
-	task.delay(3, function()
-		flung[target] = nil
-		if target.Parent then target:LoadCharacter() end
-	end)
-end
-
-local function execute(player, command, name)
-	if not hasAdmin(player) then return end
-	local target = name ~= "" and find(name) or nil
-
-	if command == "loopfling" then
-		if not target or isAdmin(target) then
-			remote:FireClient(player, "off", name)
-			return
-		end
-		if not isAdmin(player) and loops[player] then -- buyers: one target at a time
-			remote:FireClient(player, "off", loops[player].name)
-		end
-		local loop = { target = target, name = target.Name:lower() }
-		if not isAdmin(player) then
-			loop.stopAt = os.clock() + BUYER_LOOP_SECONDS
-			loops[player] = loop
-		else
-			loops[player] = nil
-		end
-		print(player.Name, "started fling on", target.Name)
-		task.spawn(function()
-			local key = player.UserId .. ":" .. target.UserId
-			local token = {}
-			loops[key] = token
-			while loops[key] == token and player.Parent and target.Parent
-				and (not loop.stopAt or (os.clock() &lt; loop.stopAt and loops[player] == loop)) do
-				fling(target)
-				task.wait(0.5)
-			end
-			if loops[key] == token then
-				loops[key] = nil
-				if player.Parent then remote:FireClient(player, "off", loop.name) end
-			end
-		end)
-		return
-	elseif command == "unfling" then
-		if target then loops[player.UserId .. ":" .. target.UserId] = nil end
-		return
-	end
-
-	if command == "fling" or command == "fg" then
-		-- buyers have a cooldown so nobody can spam it
-		if not isAdmin(player) then
-			if os.clock() - (lastUse[player] or 0) &lt; 10 then return end
-			lastUse[player] = os.clock()
-		end
-		print(player.Name, "used fling on", name ~= "" and name or "flagged players")
-		if name ~= "" then
-			if target then fling(target) end
-		else
-			for suspect in flagged do fling(suspect) end
-		end
-	elseif command == "touchfling" or command == "tf" then
-		touchOn[player] = not touchOn[player] or nil
-		if touchOn[player] and not isAdmin(player) then
-			task.delay(30, function() touchOn[player] = nil end)
-		end
-		print(player.Name, "touchfling", touchOn[player] and "ON" or "OFF")
-	elseif not isAdmin(player) or not target or isAdmin(target) then
-		return
-	elseif command == "kick" then
-		target:Kick("Cheating")
-	elseif command == "ban" then
-		local ok, err = pcall(function()
-			Players:BanAsync({
-				UserIds = { target.UserId }, Duration = -1,
-				DisplayReason = "Cheating", PrivateReason = "Banned by " .. player.Name,
-			})
-		end)
-		if not ok then warn("Ban failed: " .. tostring(err)) end
-	end
-end
-
-remote.OnServerEvent:Connect(function(player, command, name)
-	if type(command) ~= "string" or type(name) ~= "string" or #name &gt; 30 then return end
-	execute(player, command:lower(), name:lower())
-end)
-
-local function onPlayer(player)
-	player.Chatted:Connect(function(message)
-		local command, name = message:lower():match("^!(%a+)%s*(%S*)")
-		if command then execute(player, command, name) end
-	end)
-	task.spawn(function()
-		local ok, owns = pcall(function()
-			return GAMEPASS_ID ~= 0 and MarketplaceService:UserOwnsGamePassAsync(player.UserId, GAMEPASS_ID)
-		end)
-		buyers[player] = ok and owns or nil
-		if hasAdmin(player) then giveAdmin(player) end
-	end)
-end
-Players.PlayerAdded:Connect(onPlayer)
-for _, player in Players:GetPlayers() do onPlayer(player) end
-
-MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, id, bought)
-	if bought and id == GAMEPASS_ID then
-		buyers[player] = true
-		giveAdmin(player)
-	end
-end)
-
-Players.PlayerRemoving:Connect(function(player)
-	touchOn[player], flagged[player], airTime[player], flung[player] = nil, nil, nil, nil
-	buyers[player], lastUse[player], loops[player] = nil, nil, nil
-end)
-
--- touchfling and a simple fly check
-while true do
-	local step = task.wait(0.1)
-	for _, player in Players:GetPlayers() do
-		local root, hum = getRoot(player)
-		if not (root and hum) or hum.Health &lt;= 0 then continue end
-
-		if touchOn[player] then
-			for _, other in Players:GetPlayers() do
-				local otherRoot = getRoot(other)
-				if other ~= player and otherRoot and (otherRoot.Position - root.Position).Magnitude &lt; 5 then
-					fling(other)
-				end
-			end
-		end
-
-		if not isAdmin(player) and not flung[player] and not hum.SeatPart then
-			local params = RaycastParams.new()
-			params.FilterDescendantsInstances = { player.Character }
-			local hovering = not workspace:Raycast(root.Position, Vector3.new(0, -15, 0), params)
-				and root.AssemblyLinearVelocity.Y &gt; -10
-			airTime[player] = hovering and (airTime[player] or 0) + step or 0
-			if airTime[player] &gt; 5 and not flagged[player] then
-				flagged[player] = true
-				warn("Possible fly cheat: " .. player.Name)
-			end
-		end
-	end
-end
-</ProtectedString></Properties>
-<Item class="LocalScript" referent="RBX1">
-<Properties><string name="Name">HAAdmin</string><bool name="Disabled">true</bool><ProtectedString name="Source">local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -232,7 +22,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 while playerGui:FindFirstChild("HA") do playerGui.HA:Destroy() end
 
 local function make(class, props, parent)
-	if props.TextSize and props.TextSize &gt;= 12 then props.TextSize -= 2 end
+	if props.TextSize and props.TextSize >= 12 then props.TextSize -= 2 end
 	local obj = Instance.new(class)
 	for k, v in props do obj[k] = v end
 	obj.Parent = parent
@@ -361,7 +151,7 @@ local function playEffect(obj, opening, done)
 			local point = p.from:Lerp(p.to, a * a * (3 - 2 * a))
 			p.f.Position = UDim2.fromOffset(point.X, point.Y)
 		end
-		if t &gt;= 0.65 then
+		if t >= 0.65 then
 			stopEffect(obj)
 			if done then done() end
 		end
@@ -740,7 +530,7 @@ end
 
 local function startFly()
 	local char, hum, root = getChar()
-	if not (hum and root) or hum.Health &lt;= 0 then return end
+	if not (hum and root) or hum.Health <= 0 then return end
 	local controls = require(player.PlayerScripts:WaitForChild("PlayerModule")):GetControls()
 
 	local animate = char:FindFirstChild("Animate")
@@ -758,7 +548,7 @@ local function startFly()
 		local cam = workspace.CurrentCamera.CFrame
 		local move = controls:GetMoveVector()
 		local dir = cam.RightVector * move.X - cam.LookVector * move.Z
-		local target = dir.Magnitude &gt; 0.05 and dir.Unit * flySpeed or Vector3.zero
+		local target = dir.Magnitude > 0.05 and dir.Unit * flySpeed or Vector3.zero
 		velocity.Velocity = target
 		root.AssemblyLinearVelocity = target
 		gyro.CFrame = cam.Rotation
@@ -810,7 +600,7 @@ end
 
 local tpConn = RunService.Heartbeat:Connect(function(dt)
 	local char, hum = getChar()
-	if tpSpeed &gt; 0 and hum and not flying and hum.MoveDirection.Magnitude &gt; 0 then
+	if tpSpeed > 0 and hum and not flying and hum.MoveDirection.Magnitude > 0 then
 		char:TranslateBy(hum.MoveDirection * tpSpeed * dt * 10)
 	end
 end)
@@ -892,7 +682,7 @@ end
 local infJump = false
 local jumpConn = UIS.JumpRequest:Connect(function()
 	local _, hum = getChar()
-	if infJump and hum and hum.Health &gt; 0 then
+	if infJump and hum and hum.Health > 0 then
 		hum:ChangeState(Enum.HumanoidStateType.Jumping)
 	end
 end)
@@ -1045,7 +835,7 @@ local function showPlayerInfo()
 	local wait_ = 0
 	infoConn = RunService.Heartbeat:Connect(function(dt)
 		wait_ -= dt
-		if wait_ &gt; 0 then return end
+		if wait_ > 0 then return end
 		wait_ = 0.2
 
 		local _, _, myRoot = getChar()
@@ -1123,8 +913,8 @@ local function blockTouch(char, root)
 	for _, part in workspace:GetPartBoundsInRadius(root.Position, radius + 8) do
 		if part.Anchored or part:IsDescendantOf(char) or part.AssemblyRootPart == root.AssemblyRootPart then continue end
 		-- keep a calm loose platform under your feet solid
-		local under = part.Position.Y + part.Size.Y / 2 &lt; root.Position.Y - 2
-			and part.AssemblyLinearVelocity.Magnitude &lt; 5 and part.AssemblyAngularVelocity.Magnitude &lt; 5
+		local under = part.Position.Y + part.Size.Y / 2 < root.Position.Y - 2
+			and part.AssemblyLinearVelocity.Magnitude < 5 and part.AssemblyAngularVelocity.Magnitude < 5
 		if not under then
 			if part.CanCollide then
 				if not changedParts[part] then changedParts[part] = { true, part.CanTouch } end
@@ -1183,15 +973,15 @@ local function blockParts(char, root)
 			local speed = part.AssemblyLinearVelocity.Magnitude
 			if changedParts[part] then
 				ghost(part) -- the game may have turned collision back on
-			elseif spin &gt; 20 or speed &gt; 30 then
+			elseif spin > 20 or speed > 30 then
 				ghost(part)
 				if changedParts[part] then found += 1 end
 			end
 		end
 	end
-	if found &gt; 0 then
+	if found > 0 then
 		blocked += found
-		if os.clock() - lastNotice &gt; 2 then
+		if os.clock() - lastNotice > 2 then
 			lastNotice = os.clock()
 			notify("Blocked parts: " .. blocked)
 		end
@@ -1221,7 +1011,7 @@ end)
 -- after physics: velocity, position, ragdoll, fall
 local antiHeartbeat = RunService.Heartbeat:Connect(function(dt)
 	local char, hum, root = getChar()
-	if not (hum and root) or hum.Health &lt;= 0 then return end
+	if not (hum and root) or hum.Health <= 0 then return end
 	if char ~= lastChar then
 		lastChar = char
 		allowTeleport()
@@ -1258,7 +1048,7 @@ local antiHeartbeat = RunService.Heartbeat:Connect(function(dt)
 			local v = root.AssemblyLinearVelocity
 			local flat = Vector3.new(v.X, 0, v.Z)
 			local limit = hum.WalkSpeed * 1.5 + 10
-			if flat.Magnitude &gt; limit and not hum.SeatPart then
+			if flat.Magnitude > limit and not hum.SeatPart then
 				flat = hum.MoveDirection * hum.WalkSpeed
 				root.AssemblyLinearVelocity = Vector3.new(flat.X, math.min(v.Y, 60 + hum.JumpPower), flat.Z)
 			end
@@ -1269,33 +1059,33 @@ local antiHeartbeat = RunService.Heartbeat:Connect(function(dt)
 	if (anti.fling or anti.kill) and not flying and not hum.SeatPart then
 		local v = root.AssemblyLinearVelocity
 		local limit = math.max(250, hum.WalkSpeed * 3, hum.JumpPower * 2)
-		if Vector3.new(v.X, math.max(v.Y, 0), v.Z).Magnitude &gt; limit then
+		if Vector3.new(v.X, math.max(v.Y, 0), v.Z).Magnitude > limit then
 			flung = true
 			local walk = hum.MoveDirection * hum.WalkSpeed
 			root.AssemblyLinearVelocity = Vector3.new(walk.X, math.min(v.Y, 0), walk.Z)
 		end
-		if not spinner and root.AssemblyAngularVelocity.Magnitude &gt; 50 then
+		if not spinner and root.AssemblyAngularVelocity.Magnitude > 50 then
 			flung = true
 			root.AssemblyAngularVelocity = Vector3.zero
 		end
-		if root.Position.Y &lt; workspace.FallenPartsDestroyHeight + 50 then
+		if root.Position.Y < workspace.FallenPartsDestroyHeight + 50 then
 			flung = true
 			moveBack(root)
 		end
 	end
 
 	-- sudden teleport by another script
-	if anti.bring and os.clock() &gt; pauseUntil and not flying and tpSpeed == 0 and lastPos and safeCF then
+	if anti.bring and os.clock() > pauseUntil and not flying and tpSpeed == 0 and lastPos and safeCF then
 		local allowed = 30 + math.max(hum.WalkSpeed, root.AssemblyLinearVelocity.Magnitude) * dt * 3
-		if (root.Position - lastPos).Magnitude &gt; allowed then
+		if (root.Position - lastPos).Magnitude > allowed then
 			flung = true
 			moveBack(root)
 		end
 	end
 
 	lastPos = root.Position
-	if not flung and hum.FloorMaterial ~= Enum.Material.Air and root.AssemblyLinearVelocity.Magnitude &lt; hum.WalkSpeed * 1.5 + 10
-		and root.AssemblyAngularVelocity.Magnitude &lt; 10 then
+	if not flung and hum.FloorMaterial ~= Enum.Material.Air and root.AssemblyLinearVelocity.Magnitude < hum.WalkSpeed * 1.5 + 10
+		and root.AssemblyAngularVelocity.Magnitude < 10 then
 		safeCF = root.CFrame
 	end
 end)
@@ -1548,7 +1338,7 @@ gui.Destroying:Connect(function()
 	stopAnti()
 end)
 
--- ===== ANIMATION &amp; INPUT =====
+-- ===== ANIMATION & INPUT =====
 
 local function particle(pos, size)
 	return make("Frame", {
@@ -1574,9 +1364,9 @@ local function gather(list, done)
 			local a = math.clamp((t - p.delay) / 0.5, 0, 1)
 			local pos = p.from:Lerp(target, a * a)
 			p.f.Position = UDim2.fromOffset(pos.X, pos.Y)
-			p.f.Visible = a &lt; 1
+			p.f.Visible = a < 1
 		end
-		if t &gt;= 0.75 then
+		if t >= 0.75 then
 			conn:Disconnect()
 			for _, p in list do p.f:Destroy() end
 			busy = false
@@ -1710,7 +1500,7 @@ local function score(name, typed)
 	if name == typed or aliases[typed] == name then return 1 end
 	if name:sub(1, #typed) == typed then return 2 end
 	if name:find(typed, 1, true) then return 3 end
-	if #typed &gt; 1 and inOrder(name, typed) then return 4 end
+	if #typed > 1 and inOrder(name, typed) then return 4 end
 	return nil
 end
 
@@ -1728,7 +1518,7 @@ local function updateHints()
 	local found = {}
 	for rank = 1, 4 do
 		for _, name in names do
-			if #found &lt; #WIDTHS and score(name, typed) == rank then
+			if #found < #WIDTHS and score(name, typed) == rank then
 				table.insert(found, name)
 			end
 		end
@@ -1774,7 +1564,7 @@ UIS.InputChanged:Connect(function(i)
 
 	if panelInput and sameMove(panelInput, i) then
 		local delta = i.Position - panelStart
-		if delta.Magnitude &gt; 8 then panelMoved = true end
+		if delta.Magnitude > 8 then panelMoved = true end
 		if panelMoved then
 			flyButton.Position = UDim2.fromOffset(
 				math.clamp(panelOrigin.X + delta.X, FLY_SIZE, screen.X),
@@ -1785,7 +1575,7 @@ UIS.InputChanged:Connect(function(i)
 
 	if drag and sameMove(drag, i) then
 		local delta = i.Position - dragStart
-		if delta.Magnitude &gt; 8 then moved = true end
+		if delta.Magnitude > 8 then moved = true end
 		if moved then
 			circle.Position = UDim2.fromOffset(
 				math.clamp(startPos.X.Offset + delta.X, SIZE / 2, screen.X - SIZE / 2),
@@ -1800,7 +1590,7 @@ RunService.RenderStepped:Connect(function(dt)
 	local center = circlePos()
 
 	for _ = 1, 4 do
-		if #trail &gt;= MAX_TRAIL then break end
+		if #trail >= MAX_TRAIL then break end
 		local offset = Vector2.new(math.random(-20, 20), math.random(-20, 20))
 		table.insert(trail, {
 			f = particle(center + offset, math.random(2, 3)),
@@ -2201,7 +1991,7 @@ do
 		for _, child in holder:GetChildren() do
 			if child:IsA("Frame") then table.insert(cards, child) end
 		end
-		table.sort(cards, function(a, b) return a.LayoutOrder &lt; b.LayoutOrder end)
+		table.sort(cards, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
 		for n = 1, #cards - 4 do cards[n]:Destroy() end
 
 		-- particles from the circle to the new notification
@@ -2392,11 +2182,11 @@ do
 		task.spawn(function()
 			local ok, best = pcall(function()
 				local url = "https://games.roblox.com/v1/games/" .. game.PlaceId
-					.. "/servers/Public?sortOrder=Asc&amp;limit=100"
+					.. "/servers/Public?sortOrder=Asc&limit=100"
 				local found = nil
 				for _, server in HttpService:JSONDecode(game:HttpGet(url)).data do
-					if server.id ~= game.JobId and server.playing and server.playing &lt; server.maxPlayers
-						and (not found or server.playing &lt; found.playing) then
+					if server.id ~= game.JobId and server.playing and server.playing < server.maxPlayers
+						and (not found or server.playing < found.playing) then
 						found = server
 					end
 				end
@@ -2579,7 +2369,7 @@ do
 		local best, bestScore = nil, math.min(3, math.max(1, #word // 3)) + 1
 		for _, name in names do
 			local score = distance(word, name)
-			if score &lt; bestScore then best, bestScore = name, score end
+			if score < bestScore then best, bestScore = name, score end
 		end
 		return best
 	end
@@ -2725,7 +2515,7 @@ do
 		small = not small
 		if small then
 			for _, child in menu:GetChildren() do
-				if child:IsA("GuiObject") and child.Visible and child.Position.Y.Offset &gt;= 30 then
+				if child:IsA("GuiObject") and child.Visible and child.Position.Y.Offset >= 30 then
 					child.Visible = false
 					table.insert(hidden, child)
 				end
@@ -2790,7 +2580,7 @@ do
 	addCommand("waypoints", commands, function()
 		local list = {}
 		for name in waypoints do table.insert(list, name) end
-		notify(#list &gt; 0 and table.concat(list, ", ") or "No waypoints yet")
+		notify(#list > 0 and table.concat(list, ", ") or "No waypoints yet")
 	end)
 
 	-- antivoid: back to the last ground you stood on
@@ -2800,7 +2590,7 @@ do
 		if not (antiVoid and hum and root) then return end
 		local height = workspace.FallenPartsDestroyHeight
 		if height ~= height then height = -500 end -- some scripts set it to NaN
-		if root.Position.Y &lt; height + 60 and ground then
+		if root.Position.Y < height + 60 and ground then
 			allowTeleport()
 			root.AssemblyLinearVelocity = Vector3.zero
 			root.CFrame = ground + Vector3.new(0, 3, 0)
@@ -2855,7 +2645,7 @@ do
 		unall = "ua", settings = "set cfg", vigot = "vg", fonts = "aa", serverinfo = "si", age = "ag",
 		exit = "ex", resetnotify = "rn", alias = "al", unalias = "ual",
 	}
-	-- "un" versions: antifling -&gt; unafling, unanf
+	-- "un" versions: antifling -> unafling, unanf
 	for name, list in table.clone(short) do
 		if table.find(names, "un" .. name) then
 			short["un" .. name] = "un" .. list:gsub(" ", " un")
@@ -2881,7 +2671,7 @@ do
 				if aliases[alias] == first:lower() then table.insert(found, alias) end
 			end
 		end
-		if #found &gt; 0 then
+		if #found > 0 then
 			label.Text ..= "  [" .. table.concat(found, ", ") .. "]"
 			label.TextWrapped = true
 			label.AutomaticSize = Enum.AutomaticSize.Y
