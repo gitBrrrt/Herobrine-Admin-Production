@@ -2678,3 +2678,42 @@ do
 		end
 	end
 end
+
+-- ===== XRAY =====
+
+do
+	local xrayParts, xrayConn = {}, nil
+
+	local function fade(obj)
+		if not obj:IsA("BasePart") then return end
+		local model = obj:FindFirstAncestorOfClass("Model")
+		if model and model:FindFirstChildOfClass("Humanoid") then return end
+		xrayParts[obj] = true
+		obj.LocalTransparencyModifier = 0.6
+	end
+
+	local function unxray()
+		if xrayConn then xrayConn:Disconnect() end
+		xrayConn = nil
+		for part in xrayParts do part.LocalTransparencyModifier = 0 end
+		table.clear(xrayParts)
+	end
+
+	commands.xray = function()
+		unxray()
+		for _, obj in workspace:GetDescendants() do fade(obj) end
+		xrayConn = workspace.DescendantAdded:Connect(fade)
+	end
+	commands.unxray = unxray
+	aliases.xr, aliases.unxr = "xray", "unxray"
+	shortNames.xray, shortNames.unxray = "xr", "unxr"
+	table.insert(names, "xray")
+	table.insert(names, "unxray")
+	make("TextLabel", {
+		Size = UDim2.new(1, -10, 0, 22), LayoutOrder = 860, BackgroundTransparency = 1,
+		Text = "xray / unxray  [xr, unxr]", TextColor3 = WHITE, TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, mainWindow:FindFirstChildOfClass("ScrollingFrame"))
+
+	gui.Destroying:Connect(unxray)
+end
