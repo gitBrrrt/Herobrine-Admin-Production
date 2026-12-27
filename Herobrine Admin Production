@@ -1,6 +1,3 @@
---// Herobrine Admin + Fling (loadstring по ссылке) + touchfling удалён
---// Запускать на КЛИЕНТЕ
-
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
