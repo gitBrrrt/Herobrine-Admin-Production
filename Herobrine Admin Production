@@ -31,7 +31,11 @@ local gui = make("ScreenGui", {
 }, playerGui)
 while gui.AbsoluteSize.X == 0 do task.wait() end
 
+local GUI_ALPHA = 0.35 -- прозрачность всех окон админа
+local CMD_ALPHA = 0.27 -- прозрачность плашки CMD
+
 local function style(obj, radius)
+	obj.BackgroundTransparency = GUI_ALPHA
 	make("UICorner", { CornerRadius = radius }, obj)
 	make("UIStroke", { Color = WHITE, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, obj)
 end
@@ -210,6 +214,7 @@ end
 
 local mainLines = {
 	"MainCmd / help", "CmdMn1", "CmdMn2", "ucmd 1", "ucmd 2", "unhelp",
+	"antifling / unantifling", "antiafk / unantiafk", "antislap / unantislap", "antiragdoll / unantiragdoll", "antikill / unantikill", "antibring / unantibring", "antifalldmg / unantifalldmg", "antiall / unantiall",
 	"fly / unfly", "noclip / unnoclip", "speed N", "jump N", "gravity N",
 	"tpwalk N / untpwalk", "spin N / unspin", "infjump / uninfjump",
 	"playerinfo / unplayerinfo", "prox / unprox", "tptool", "spdmtr / unspdmtr", "goto name", "tweengoto name", "view name / unview", "tocam",
@@ -367,22 +372,53 @@ local urlMode = 1
 
 local usedBox = make("TextLabel", {
 	AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 40),
-	Size = UDim2.fromOffset(130, 22), BackgroundColor3 = BLACK, BackgroundTransparency = 0.6,
+	Size = UDim2.fromOffset(200, 24), BackgroundColor3 = BLACK,
 	TextColor3 = WHITE, TextSize = 11, TextTruncate = Enum.TextTruncate.AtEnd,
 	Visible = false, ZIndex = 8,
 }, gui)
 style(usedBox, UDim.new(0, 6))
-usedBox:FindFirstChildOfClass("UIStroke").Transparency = 0.6
+usedBox.BackgroundTransparency = CMD_ALPHA
+usedBox:FindFirstChildOfClass("UIStroke").Transparency = CMD_ALPHA
 
 local usedId = 0
-local function showUsed(text)
+local prettyNames = {
+	antifling = "AntiFling", antiafk = "AntiAFK", antislap = "AntiSlap", antiragdoll = "AntiRagdoll",
+	antikill = "AntiKill", antibring = "AntiBring", antifalldmg = "AntiFallDmg", antiall = "AntiAll",
+	fly = "Fly", noclip = "Noclip", infjump = "InfJump", fullbright = "FullBright",
+	playerinfo = "PlayerInfo", prox = "InstantPrompt", spdmtr = "Speedometer",
+	spin = "Spin", tpwalk = "TPWalk", view = "View",
+}
+
+local function describe(text)
+	local name, value = text:match("^(%S+)%s*(.*)$")
+	if not name then return text end
+	if name == "clip" then name = "unnoclip" end
+	local off = name:sub(1, 2) == "un" and prettyNames[name:sub(3)]
+	if off then return off .. " OFF" end
+	local pretty = prettyNames[name]
+	if not pretty then return text end
+	return value == "" and (pretty .. " ON") or (pretty .. " " .. value)
+end
+
+local function showCmd(message)
 	usedId += 1
 	local id = usedId
-	usedBox.Text = "Used: " .. text
+	usedBox.Text = "CMD | " .. message
+	-- прячем и показываем заново, чтобы частицы каждый раз вылетали из круга
+	stopEffect(usedBox)
+	usedBox.Visible = false
 	appear(usedBox)
 	task.delay(2.5, function()
 		if id == usedId then vanish(usedBox) end
 	end)
+end
+
+local function showUsed(text)
+	showCmd(describe(text))
+end
+
+local function showError()
+	showCmd("Error incorrect command")
 end
 
 local function openUcmd(page)
@@ -411,6 +447,7 @@ ucmdBox.FocusLost:Connect(function(enterPressed)
 		showUsed(text)
 	else
 		ucmdStatus.Text = "Unknown command in URL " .. urlMode
+		showError()
 	end
 end)
 
@@ -817,6 +854,220 @@ local function showPlayerInfo()
 	end)
 end
 
+-- ===== ЗАЩИТА (ANTI) =====
+
+local VirtualUser = nil
+pcall(function() VirtualUser = game:GetService("VirtualUser") end)
+
+local anti = { fling = false, slap = false, ragdoll = false, kill = false, bring = false, fall = false, afk = false }
+local changedParts = {} -- чужие части, которым мы отключили столкновения
+local safeCF, lastPos, lastChar = nil, nil, nil
+local blocked, lastNotice = 0, 0 -- счетчик отбитых партов
+local pauseUntil = 0 -- пока идет твой телепорт, назад не возвращаем
+
+local function allowTeleport()
+	pauseUntil = os.clock() + 3
+	safeCF, lastPos = nil, nil
+end
+
+local function ghost(part)
+	if part.CanCollide or part.CanTouch then
+		if not changedParts[part] then changedParts[part] = { part.CanCollide, part.CanTouch } end
+		part.CanCollide = false
+		part.CanTouch = false
+	end
+end
+
+local function restoreParts()
+	for part, old in changedParts do
+		part.CanCollide, part.CanTouch = old[1], old[2]
+	end
+	table.clear(changedParts)
+end
+
+local function setStates(hum, enabled)
+	for _, state in { Enum.HumanoidStateType.Ragdoll, Enum.HumanoidStateType.FallingDown } do
+		hum:SetStateEnabled(state, enabled)
+	end
+end
+
+local function isMyMover(obj)
+	return obj == spinner or (flying ~= nil and (obj == flying.velocity or obj == flying.gyro))
+end
+
+local function isForce(obj)
+	return obj:IsA("BodyMover") or obj:IsA("LinearVelocity") or obj:IsA("AngularVelocity")
+		or obj:IsA("VectorForce") or obj:IsA("AlignPosition") or obj:IsA("Torque")
+end
+
+local function moveBack(root)
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	if safeCF then root.CFrame = safeCF end
+end
+
+local function blockParts(char, root)
+	local found = 0
+	for _, part in workspace:GetPartBoundsInRadius(root.Position, 100) do
+		if not part.Anchored and not part:IsDescendantOf(char) and part.AssemblyRootPart ~= root.AssemblyRootPart then
+			local spin = part.AssemblyAngularVelocity.Magnitude
+			local speed = part.AssemblyLinearVelocity.Magnitude
+			if changedParts[part] then
+				ghost(part) -- игра могла снова включить столкновение
+			elseif spin > 20 or speed > 30 then
+				ghost(part)
+				if changedParts[part] then found += 1 end
+			end
+		end
+	end
+	if found > 0 then
+		blocked += found
+		if os.clock() - lastNotice > 2 then
+			lastNotice = os.clock()
+			notify("Anti kill: blocked " .. blocked .. " parts")
+		end
+	end
+end
+
+-- до физики: столкновения
+local antiStepped = RunService.Stepped:Connect(function()
+	local char, _, root = getChar()
+	if not root then return end
+
+	if anti.fling or anti.slap or anti.kill then
+		for _, other in Players:GetPlayers() do
+			if other ~= player and other.Character then
+				for _, part in other.Character:GetDescendants() do
+					if part:IsA("BasePart") then ghost(part) end
+				end
+			end
+		end
+	end
+
+	-- ринг партс и софт парты: всё, что быстро крутится или летит рядом
+	if anti.kill then blockParts(char, root) end
+end)
+
+-- после физики: скорость, позиция, регдолл, падение
+local antiHeartbeat = RunService.Heartbeat:Connect(function(dt)
+	local char, hum, root = getChar()
+	if not (hum and root) or hum.Health <= 0 then return end
+	if char ~= lastChar then
+		lastChar = char
+		allowTeleport()
+	end
+
+	if anti.kill then blockParts(char, root) end
+
+	if anti.ragdoll then
+		setStates(hum, false)
+		if not flying then
+			hum.PlatformStand = false
+			local state = hum:GetState()
+			if state == Enum.HumanoidStateType.Physics or state == Enum.HumanoidStateType.Ragdoll
+				or state == Enum.HumanoidStateType.FallingDown then
+				hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+			end
+		end
+		for _, obj in char:GetDescendants() do
+			if obj:IsA("Motor6D") then
+				obj.Enabled = true
+			elseif obj:IsA("BallSocketConstraint") and not obj:FindFirstAncestorOfClass("Accessory") then
+				obj.Enabled = false
+			end
+		end
+	end
+
+	if anti.slap then
+		for _, obj in char:GetDescendants() do
+			if isForce(obj) and not isMyMover(obj) and not obj:FindFirstAncestorOfClass("Tool") then
+				obj:Destroy()
+			end
+		end
+		if not flying then
+			local v = root.AssemblyLinearVelocity
+			local flat = Vector3.new(v.X, 0, v.Z)
+			local limit = hum.WalkSpeed * 1.5 + 10
+			if flat.Magnitude > limit and not hum.SeatPart then
+				flat = hum.MoveDirection * hum.WalkSpeed
+				root.AssemblyLinearVelocity = Vector3.new(flat.X, math.min(v.Y, 60 + hum.JumpPower), flat.Z)
+			end
+		end
+	end
+
+	local flung = false
+	if (anti.fling or anti.kill) and not flying then
+		local limit = math.max(250, hum.WalkSpeed * 3, hum.JumpPower * 2)
+		local v = root.AssemblyLinearVelocity
+		local thrown = Vector3.new(v.X, math.max(v.Y, 0), v.Z).Magnitude > limit
+		local spun = not spinner and root.AssemblyAngularVelocity.Magnitude > 60
+		local void = root.Position.Y < workspace.FallenPartsDestroyHeight + 50
+		if thrown or spun or void then
+			flung = true
+			moveBack(root)
+		end
+	end
+
+	-- резкий телепорт чужим скриптом
+	if anti.bring and os.clock() > pauseUntil and not flying and tpSpeed == 0 and lastPos and safeCF then
+		local allowed = 30 + math.max(hum.WalkSpeed, root.AssemblyLinearVelocity.Magnitude) * dt * 3
+		if (root.Position - lastPos).Magnitude > allowed then
+			flung = true
+			moveBack(root)
+		end
+	end
+
+	-- гасим скорость прямо перед землёй
+	if anti.fall and not flying then
+		local v = root.AssemblyLinearVelocity
+		if v.Y < -50 then
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { char }
+			params.RespectCanCollide = true
+			local reach = 8 - v.Y * math.max(dt, 1 / 60) * 3
+			if workspace:Raycast(root.Position, Vector3.new(0, -reach, 0), params) then
+				root.AssemblyLinearVelocity = Vector3.new(v.X, -10, v.Z)
+			end
+		end
+	end
+
+	lastPos = root.Position
+	if not flung and hum.FloorMaterial ~= Enum.Material.Air and root.AssemblyLinearVelocity.Magnitude < 100 + hum.WalkSpeed then
+		safeCF = root.CFrame
+	end
+end)
+
+-- анти афк: срабатывает каждый раз, когда Roblox считает тебя неактивным
+local idleConn = player.Idled:Connect(function()
+	if not anti.afk then return end
+	local ok = pcall(function()
+		VirtualUser:CaptureController()
+		VirtualUser:ClickButton2(Vector2.zero)
+	end)
+	if not ok then warn("HA: antiafk недоступен в этом запуске") end
+end)
+
+local function setAnti(key, on)
+	anti[key] = on
+	if on then
+		if key == "bring" then lastPos = nil end
+		return
+	end
+	if not (anti.fling or anti.slap or anti.kill) then restoreParts() end
+	if key == "ragdoll" then
+		local _, hum = getChar()
+		if hum then setStates(hum, true) end
+	end
+end
+
+local function stopAnti()
+	for key in anti do setAnti(key, false) end
+	antiStepped:Disconnect()
+	antiHeartbeat:Disconnect()
+	idleConn:Disconnect()
+end
+
 local numberCommands = {
 	speed = { 10000, function(n)
 		wantedSpeed = n
@@ -873,9 +1124,30 @@ local names = {
 	"uninfjump", "tweengoto", "view", "unview", "tocam", "fov", "zoom", "fullbright",
 	"unfullbright", "day", "night", "fpsboost", "sit", "reset", "refresh", "equiptools",
 	"rejoin", "fps", "ping", "prefix", "cmdcount", "unhelp", "playerinfo", "unplayerinfo",
+	"antiall", "antifling", "antiafk", "antislap", "antiragdoll", "antikill", "antibring", "antifalldmg", "unantiall", "unantifling", "unantiafk", "unantislap", "unantiragdoll", "unantikill", "unantibring", "unantifalldmg",
 }
 
 local commands = {
+	antifling = function() setAnti("fling", true) end,
+	unantifling = function() setAnti("fling", false) end,
+	antiafk = function() setAnti("afk", true) end,
+	unantiafk = function() setAnti("afk", false) end,
+	antislap = function() setAnti("slap", true) end,
+	unantislap = function() setAnti("slap", false) end,
+	antiragdoll = function() setAnti("ragdoll", true) end,
+	unantiragdoll = function() setAnti("ragdoll", false) end,
+	antikill = function() setAnti("kill", true) end,
+	unantikill = function() setAnti("kill", false) end,
+	antibring = function() setAnti("bring", true) end,
+	unantibring = function() setAnti("bring", false) end,
+	antifalldmg = function() setAnti("fall", true) end,
+	unantifalldmg = function() setAnti("fall", false) end,
+	antiall = function()
+		for key in anti do setAnti(key, true) end
+	end,
+	unantiall = function()
+		for key in anti do setAnti(key, false) end
+	end,
 	fly = function() appear(flyButton) end,
 	unfly = function()
 		stopFly()
@@ -973,6 +1245,7 @@ commands.tptool = function()
 	tool.Activated:Connect(function()
 		local char, mouse = getChar(), player:GetMouse()
 		if char and mouse.Target then
+			allowTeleport()
 			char:PivotTo(CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0)))
 		end
 	end)
@@ -1011,6 +1284,7 @@ gui.Destroying:Connect(function()
 	respawnConn:Disconnect()
 	unfullbright()
 	hidePlayerInfo()
+	stopAnti()
 end)
 
 -- ===== ANIMATION & INPUT =====
@@ -1080,7 +1354,10 @@ local function run(text)
 	text = normalize(text):match("^%s*(.-)%s*$")
 	if text:sub(1, 1) == settings_.prefix then text = text:sub(2) end
 	local name, value = text:match("^(%a+%d?)%s*(.*)$")
-	if not name then return end
+	if not name then
+		if text ~= "" then showError() end
+		return
+	end
 	name = aliases[name] or name
 
 	-- Сначала проверяем url1 команды (Shashlik style)
@@ -1092,15 +1369,23 @@ local function run(text)
 		return
 	end
 
+	if name == "goto" or name == "tweengoto" or name == "tocam" or name == "refresh" then
+		allowTeleport()
+	end
+
 	if numberCommands[name] then
 		local n = tonumber(value:match("^%d+"))
-		if not n then return end
+		if not n then
+			showError()
+			return
+		end
 		numberCommands[name][2](math.min(n, numberCommands[name][1]))
 	elseif textCommands[name] then
 		textCommands[name](value)
 	elseif commands[name] then
 		commands[name]()
 	else
+		showError()
 		return
 	end
 	showUsed(value == "" and name or (name .. " " .. value))
@@ -1173,7 +1458,7 @@ local function fadeIn(hint, delay)
 	local info_ = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, delay)
 	hint.BackgroundTransparency, hint.TextTransparency, stroke.Transparency = 1, 1, 1
 	hint.Visible = true
-	TweenService:Create(hint, info_, { BackgroundTransparency = 0, TextTransparency = 0 }):Play()
+	TweenService:Create(hint, info_, { BackgroundTransparency = GUI_ALPHA, TextTransparency = 0 }):Play()
 	TweenService:Create(stroke, info_, { Transparency = 0 }):Play()
 end
 
@@ -1290,3 +1575,33 @@ UIS.InputEnded:Connect(function(i)
 end)
 
 print("Herobrine Admin (Shashlik-style commands) loaded!")
+
+-- ===== WELCOME =====
+
+do
+	local welcome = make("TextLabel", {
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 72),
+		Size = UDim2.fromOffset(240, 112), BackgroundColor3 = BLACK, TextColor3 = WHITE,
+		TextSize = 13, Font = Enum.Font.GothamBold, TextWrapped = true, Visible = false, ZIndex = 8,
+	}, gui)
+	style(welcome, UDim.new(0, 10))
+	make("UIPadding", {
+		PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
+	}, welcome)
+
+	task.spawn(function()
+		local gameName = game.Name
+		local ok, data = pcall(function()
+			return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+		end)
+		if ok and data and data.Name then gameName = data.Name end
+		if not gui.Parent then return end
+
+		welcome.Text = "Welcome The HA-Herobrine Admin Project, thank you for using"
+			.. "\n\nUser: " .. player.Name
+			.. "\nGame: " .. gameName
+		appear(welcome)
+		task.wait(8)
+		if gui.Parent then vanish(welcome) end
+	end)
+end
