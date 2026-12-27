@@ -14,7 +14,7 @@ local FIELD_Y, CLEAR_DELAY = 0.42, 2
 
 local settings_ = { prefix = ";", autoClear = false, keepStats = false, particles = true,
 	notify = true, alpha = 0.35, corner = 2, noteX = 0, noteY = 0,
-	color = 1, textSize = 0, autostart = "" }
+	color = 1, textSize = 0, autostart = "", font = "" }
 
 -- ===== СОХРАНЕНИЕ =====
 local HttpService = game:GetService("HttpService")
@@ -87,14 +87,14 @@ local blocker = make("TextButton", {
 	Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", Visible = false,
 }, gui)
 
-local fieldSize = Vector2.new(math.min(600, gui.AbsoluteSize.X - 20), 36)
+local fieldSize = Vector2.new(math.min(320, gui.AbsoluteSize.X - 20), 34)
 
 local field = make("TextButton", {
 	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, FIELD_Y),
 	Size = UDim2.fromOffset(fieldSize.X, fieldSize.Y), BackgroundColor3 = BLACK,
 	AutoButtonColor = false, Text = "", Visible = false, ZIndex = 2,
 }, gui)
-style(field, UDim.new(1, 0))
+style(field, UDim.new(0, 6))
 
 local input = make("TextBox", {
 	Position = UDim2.fromOffset(18, 0), Size = UDim2.new(1, -36, 1, 0),
@@ -819,6 +819,7 @@ row("All settings", "TextButton", "Reset").Activated:Connect(function()
 	settings_.notify, settings_.alpha, settings_.corner = true, 0.35, 2
 	settings_.noteX, settings_.noteY = 0, 0
 	settings_.color, settings_.textSize, settings_.autostart = 1, 0, ""
+	settings_.font = ""
 	prefixBox.Text = ";"
 	for _, refreshText in refreshers do refreshText() end
 end)
@@ -1432,7 +1433,17 @@ end)
 
 -- ===== SUGGESTIONS =====
 
-local WIDTHS = { 220, 180, 140, 100 }
+local barWidth = math.min(320, fieldSize.X)
+local WIDTHS = { barWidth, barWidth, barWidth, barWidth, barWidth }
+local descriptions = {
+	fly = "летать", unfly = "выключить полет", noclip = "ходить сквозь стены", speed = "скорость",
+	jump = "сила прыжка", gravity = "гравитация", goto = "телепорт к игроку", view = "смотреть за игроком",
+	tpwalk = "быстрая ходьба", spin = "крутиться", antifling = "защита от выкидывания",
+	antiafk = "не кикает за AFK", antislap = "защита от ударов", antiragdoll = "не падать",
+	antikill = "защита от партов", antibring = "защита от телепорта", antifalldmg = "без урона от падения",
+	antiall = "вся защита", settings = "настройки", vigot = "список игроков", help = "все команды",
+	rejoin = "перезайти", fullbright = "яркий свет", exit = "закрыть админ",
+}
 local hints, hintNames = {}, {}
 
 local shortNames = {}
@@ -1440,12 +1451,14 @@ for short, full in aliases do shortNames[full] = short end
 
 for n, width in WIDTHS do
 	local hint = make("TextButton", {
-		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -6 - (n - 1) * 28),
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -4 - (n - 1) * 26),
 		Size = UDim2.fromOffset(width, 24), BackgroundColor3 = BLACK,
 		TextColor3 = WHITE, TextSize = 13, TextScaled = false,
 		TextTruncate = Enum.TextTruncate.AtEnd, Visible = false, ZIndex = 3,
 	}, field)
-	style(hint, UDim.new(1, 0))
+	style(hint, UDim.new(0, CORNER))
+	hint.TextXAlignment = Enum.TextXAlignment.Left
+	make("UIPadding", { PaddingLeft = UDim.new(0, 8) }, hint)
 	hints[n] = hint
 
 	hint.Activated:Connect(function()
@@ -1506,7 +1519,8 @@ local function updateHints()
 			hintNames[n] = nil
 		elseif hintNames[n] ~= name or not hint.Visible then
 			hintNames[n] = name
-			hint.Text = shortNames[name] and (name .. "  (" .. shortNames[name] .. ")") or name
+			local label = shortNames[name] and (name .. " (" .. shortNames[name] .. ")") or name
+			hint.Text = descriptions[name] and (label .. "  -  " .. descriptions[name]) or label
 			fadeIn(hint, (n - 1) * 0.05)
 		end
 	end
@@ -1603,37 +1617,6 @@ end)
 
 print("Herobrine Admin (Shashlik-style commands) loaded!")
 
--- ===== WELCOME =====
-
-do
-	local welcome = make("TextLabel", {
-		Name = "HAWelcome",
-		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 72),
-		Size = UDim2.fromOffset(210, 96), BackgroundColor3 = BLACK, TextColor3 = WHITE,
-		TextSize = 13, Font = Enum.Font.GothamBold, TextWrapped = true, Visible = false, ZIndex = 8,
-	}, gui)
-	style(welcome, UDim.new(0, 10))
-	make("UIPadding", {
-		PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
-	}, welcome)
-
-	task.spawn(function()
-		local gameName = game.Name
-		local ok, data = pcall(function()
-			return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
-		end)
-		if ok and data and data.Name then gameName = data.Name end
-		if not gui.Parent then return end
-
-		welcome.Text = "Welcome The HA-Herobrine Admin Project, thank you for using"
-			.. "\n\nUser: " .. player.Name
-			.. "\nGame: " .. gameName
-		appear(welcome)
-		task.wait(8)
-		if gui.Parent then vanish(welcome) end
-	end)
-end
-
 -- ===== НАСТРОЙКИ: ПЕРЕТАСКИВАНИЕ, ПОИСК, СОХРАНЕНИЕ =====
 
 do
@@ -1695,13 +1678,6 @@ do
 	local refreshNotify = toggleRow("Notifications", "notify")
 
 	local antiButtons = {}
-	for _, item in { { "fling", "AntiFling" }, { "afk", "AntiAFK" }, { "slap", "AntiSlap" },
-		{ "ragdoll", "AntiRagdoll" }, { "kill", "AntiKill" }, { "bring", "AntiBring" }, { "fall", "AntiFallDmg" } } do
-		local key = item[1]
-		local button = row(item[2], "TextButton", "OFF")
-		antiButtons[key] = button
-		button.Activated:Connect(function() setAnti(key, not anti[key]) end)
-	end
 
 	local function resetNotes()
 		settings_.noteX, settings_.noteY = 0, 0
@@ -1984,5 +1960,175 @@ do
 			local name = command:lower():match("%a+")
 			if name and not blocked[name] then run(command) end
 		end
+	end)
+end
+
+-- ===== УВЕДОМЛЕНИЯ КАК В NAMELESS, СТАРТОВОЕ ОКНО, ШРИФТЫ =====
+
+do
+	local holder = make("Frame", {
+		AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(200, 0),
+		AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 30,
+	}, gui)
+	make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5) }, holder)
+
+	local held, from, startX, startY = nil, nil, 0, 0
+	local moveConn = UIS.InputChanged:Connect(function(i)
+		if held and sameMove(held, i) then
+			local d, screen = i.Position - from, gui.AbsoluteSize
+			settings_.noteX = math.clamp(startX + d.X, math.min(218 - screen.X, 0), 0)
+			settings_.noteY = math.clamp(startY + d.Y, -36, math.max(screen.Y - 200, 0))
+		end
+	end)
+	local endConn = UIS.InputEnded:Connect(function(i)
+		if held and sameEnd(held, i) then held = nil end
+	end)
+	local placeConn = RunService.Heartbeat:Connect(function()
+		holder.Position = UDim2.new(1, -8 + settings_.noteX, 0, 40 + settings_.noteY)
+	end)
+
+	-- окно с крестиком и полоской времени
+	local function card(parent, width, height, title, message, duration)
+		local box = make("Frame", {
+			Size = UDim2.fromOffset(width, height), BackgroundColor3 = circle.BackgroundColor3,
+			Active = true, ClipsDescendants = true, ZIndex = 30,
+		}, parent)
+		style(box, UDim.new(0, CORNER))
+		make("TextLabel", {
+			Position = UDim2.fromOffset(8, 2), Size = UDim2.new(1, -34, 0, 18), BackgroundTransparency = 1,
+			Text = title, TextColor3 = WHITE, TextSize = 11, Font = Enum.Font.GothamBold,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}, box)
+		make("TextLabel", {
+			Position = UDim2.fromOffset(8, 20), Size = UDim2.new(1, -16, 1, -26), BackgroundTransparency = 1,
+			Text = message, TextColor3 = WHITE, TextSize = 10, TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+		}, box)
+		local close = make("TextButton", {
+			Position = UDim2.new(1, -24, 0, 0), Size = UDim2.fromOffset(24, 22),
+			BackgroundTransparency = 1, Text = "X", TextColor3 = WHITE, TextSize = 11, ZIndex = 2,
+		}, box)
+		close.Activated:Connect(function() box:Destroy() end)
+		local bar = make("Frame", {
+			AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1),
+			Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = WHITE, BorderSizePixel = 0,
+		}, box)
+		TweenService:Create(bar, TweenInfo.new(duration, Enum.EasingStyle.Linear),
+			{ Size = UDim2.new(0, 0, 0, 3) }):Play()
+		task.delay(duration, function() box:Destroy() end)
+		return box
+	end
+
+	local order = 0
+	local function push(title, message, duration)
+		if not settings_.notify or not gui.Parent then return end
+		order += 1
+		local box = card(holder, 200, 50, title, message, duration)
+		box.LayoutOrder = order
+		box.InputBegan:Connect(function(i)
+			if isPress(i) then held, from, startX, startY = i, i.Position, settings_.noteX, settings_.noteY end
+		end)
+		local cards = {}
+		for _, child in holder:GetChildren() do
+			if child:IsA("Frame") then table.insert(cards, child) end
+		end
+		table.sort(cards, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+		for n = 1, #cards - 4 do cards[n]:Destroy() end
+
+		-- частицы из круга к новому уведомлению
+		if settings_.particles then
+			local proxy = make("Frame", {
+				AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(200, 50),
+				Position = UDim2.new(1, -8 + settings_.noteX, 0, 40 + settings_.noteY), Visible = false,
+			}, gui)
+			playEffect(proxy, true, function() proxy:Destroy() end)
+		end
+	end
+
+	notify = function(text) push("HA", text, 3) end
+	showCmd = function(message) push("CMD", "CMD | " .. message, 3) end
+
+	-- стартовое окно по центру
+	local executor = "Unknown"
+	pcall(function() executor = identifyexecutor() end)
+	local start = card(gui, 250, 128, "HA - Herobrine Admin", "", 10)
+	start.AnchorPoint, start.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.45)
+	local text = nil
+	for _, child in start:GetChildren() do
+		if child:IsA("TextLabel") and child.Text == "" then text = child end
+	end
+	local function fill(gameName)
+		text.Text = "Welcome The HA-Herobrine Admin Project, thank you for using"
+			.. "\nExecutor: " .. executor .. "\nUser: " .. player.Name .. "\nGame: " .. gameName
+	end
+	fill(game.Name)
+	task.spawn(function()
+		local ok, data = pcall(function()
+			return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+		end)
+		if ok and data and data.Name and text.Parent then fill(data.Name) end
+	end)
+
+	-- шрифты (кнопка Aa)
+	local fontNames = {
+		"Default", "Gotham", "GothamBold", "SourceSans", "Roboto", "RobotoMono", "Code", "Ubuntu",
+		"Nunito", "Oswald", "TitilliumWeb", "Michroma", "SciFi", "Arcade", "Cartoon", "Fantasy",
+		"Highway", "Antique", "Bangers", "FredokaOne", "Creepster", "SpecialElite", "PermanentMarker",
+	}
+	local function applyFont(obj)
+		if not (obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox")) then return end
+		if obj:GetAttribute("Sample") then return end
+		local base = obj:GetAttribute("BaseFont")
+		if not base then
+			base = obj.Font.Name
+			obj:SetAttribute("BaseFont", base)
+		end
+		pcall(function()
+			obj.Font = Enum.Font[table.find(fontNames, settings_.font, 2) and settings_.font or base]
+		end)
+	end
+	local function applyFonts()
+		for _, obj in gui:GetDescendants() do applyFont(obj) end
+	end
+	local fontConn = gui.DescendantAdded:Connect(function(obj) task.defer(applyFont, obj) end)
+
+	local fontWindow = makeWindow("Fonts Aa", 210, 220)
+	rightSide(fontWindow)
+	table.insert(sideWindows, fontWindow)
+	local fontList = makeScroll(fontWindow)
+	for n, name in fontNames do
+		local button = make("TextButton", {
+			Size = UDim2.new(1, -10, 0, 24), LayoutOrder = n, BackgroundColor3 = DARK_GRAY,
+			TextColor3 = WHITE, TextSize = 13, Text = "Aa  " .. name,
+		}, fontList)
+		button:SetAttribute("Sample", true)
+		pcall(function() button.Font = Enum.Font[name == "Default" and "SourceSans" or name] end)
+		style(button, UDim.new(0, CORNER))
+		button.Activated:Connect(function()
+			settings_.font = name == "Default" and "" or name
+			applyFonts()
+		end)
+	end
+	row("Font", "TextButton", "Aa").Activated:Connect(function() openWindow(fontWindow) end)
+	commands.fonts = function() openWindow(fontWindow) end
+	table.insert(names, "fonts")
+	applyFonts()
+
+	local lastFont = settings_.font
+	task.spawn(function()
+		while gui.Parent do
+			if settings_.font ~= lastFont then
+				lastFont = settings_.font
+				applyFonts()
+			end
+			task.wait(1)
+		end
+	end)
+
+	gui.Destroying:Connect(function()
+		moveConn:Disconnect()
+		endConn:Disconnect()
+		placeConn:Disconnect()
+		fontConn:Disconnect()
 	end)
 end
