@@ -16,19 +16,7 @@ local settings_ = { prefix = ";", autoClear = false, keepStats = false, particle
 	notify = true, alpha = 0.35, corner = 2, noteX = 0, noteY = 0,
 	color = 1, textSize = 0, autostart = "", font = "", binds = {}, aliases = {} }
 
--- ===== SAVING AND LOADING =====
 local HttpService = game:GetService("HttpService")
-local SAVE_FILE = "HA_Settings.json"
-local saved = {}
-pcall(function()
-	if isfile(SAVE_FILE) then
-		local data = HttpService:JSONDecode(readfile(SAVE_FILE))
-		if type(data) == "table" then saved = data end
-	end
-end)
-for key, default in settings_ do
-	if type(saved[key]) == type(default) then settings_[key] = saved[key] end
-end
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 while playerGui:FindFirstChild("HA") do playerGui.HA:Destroy() end
@@ -235,7 +223,7 @@ local function makeWindow(title, width, height)
 end
 
 local mainLines = {
-	"MainCmd / help", "CmdMn1", "CmdMn2", "ucmd 1", "ucmd 2", "unhelp",
+	"MainCmd / help", "CmdMn1", "CmdMn2", "ucmd1 / uc1", "ucmd2 / uc2", "unhelp",
 	"antifling / unantifling", "antiafk / unantiafk", "antislap / unantislap", "antiragdoll / unantiragdoll", "antikill / unantikill", "antibring / unantibring", "antifalldmg / unantifalldmg", "antiall / unantiall",
 	"fly / unfly", "noclip / unnoclip", "speed N", "jump N", "gravity N",
 	"tpwalk N / untpwalk", "spin N / unspin", "infjump / uninfjump",
@@ -360,8 +348,8 @@ local function namesOf(list)
 end
 
 local mainWindow = makeList("MainCmd", mainLines)
-local url1Window = makeList("CmdMn1 (URL 1)", namesOf(url1))
-local url2Window = makeList("CmdMn2 (URL 2)", namesOf(url2))
+local url1Window = makeList("UCMDS 1 list", namesOf(url1))
+local url2Window = makeList("UCMDS 2 list", namesOf(url2))
 local sideWindows = { mainWindow, url1Window, url2Window }
 
 local function openWindow(window)
@@ -373,7 +361,7 @@ end
 
 -- ===== UCMD WINDOW =====
 
-local ucmdWindow = makeWindow("Ucmd: URL 1", 200, 110)
+local ucmdWindow = makeWindow("UCMDS 1", 200, 110)
 ucmdWindow.AnchorPoint = Vector2.new(0, 0.5)
 ucmdWindow.Position = UDim2.new(0, 8, 0.45, 0)
 
@@ -446,9 +434,9 @@ end
 
 local function openUcmd(page)
 	urlMode = page
-	ucmdWindow:FindFirstChildOfClass("TextLabel").Text = "Ucmd: URL " .. page
+	ucmdWindow:FindFirstChildOfClass("TextLabel").Text = "UCMDS " .. page
 	ucmdStatus.Text = "cmds " .. page .. " = list of commands"
-	ucmdBox.PlaceholderText = "URL " .. page .. " command"
+	ucmdBox.PlaceholderText = "UCMDS " .. page .. " command"
 	appear(ucmdWindow)
 end
 
@@ -460,7 +448,7 @@ ucmdBox.FocusLost:Connect(function(enterPressed)
 	local page = text == "cmds" and urlMode or tonumber(text:match("^cmds%s*([12])$"))
 	if page then
 		openWindow(page == 1 and url1Window or url2Window)
-		ucmdStatus.Text = "Commands of URL " .. page
+		ucmdStatus.Text = "Commands of UCMDS " .. page
 		return
 	end
 	local action = (urlMode == 1 and url1 or url2)[text]
@@ -469,7 +457,7 @@ ucmdBox.FocusLost:Connect(function(enterPressed)
 		ucmdStatus.Text = action() or ("Done: " .. text)
 		showUsed(text)
 	else
-		ucmdStatus.Text = "Unknown command in URL " .. urlMode
+		ucmdStatus.Text = "Unknown command in UCMDS " .. urlMode
 		showError()
 	end
 end)
@@ -1411,15 +1399,6 @@ local function run(text)
 	end
 	name = aliases[name] or name
 
-	-- check url1 commands first
-	if url1[name] then
-		local result = url1[name]()
-		showUsed(name)
-		notify(result or ("Done: " .. name))
-		closeField()
-		return
-	end
-
 	if name == "goto" or name == "tweengoto" or name == "tocam" or name == "refresh" then
 		allowTeleport()
 	end
@@ -1705,16 +1684,6 @@ do
 	end
 	row("Notify position", "TextButton", "Reset").Activated:Connect(resetNotes)
 
-	local lastSaved = nil
-	local function save()
-		local data = table.clone(settings_)
-		local text = HttpService:JSONEncode(data)
-		if text == lastSaved then return true end
-		local ok = pcall(function() writefile(SAVE_FILE, text) end)
-		if ok then lastSaved = text end
-		return ok
-	end
-
 	-- minimize button
 	local function addMinimize(window)
 		local full, small = window.Size, false
@@ -1750,15 +1719,13 @@ do
 	end)
 
 	commands.settings = function() openWindow(settingsWindow) end
-	commands.savesettings = function() notify(save() and "Settings saved" or "Saving is not supported") end
 	commands.resetnotify = resetNotes
 	commands.serverinfo = function() notify("Players: " .. #Players:GetPlayers() .. "/" .. Players.MaxPlayers) end
 	commands.age = function() notify("Account age: " .. player.AccountAge .. " days") end
 	commands.exit = function()
-		save()
 		gui:Destroy()
 	end
-	for n, name in { "settings", "savesettings", "resetnotify", "serverinfo", "age", "exit" } do
+	for n, name in { "settings", "resetnotify", "serverinfo", "age", "exit" } do
 		table.insert(names, name)
 		make("TextLabel", {
 			Size = UDim2.new(1, -10, 0, 22), LayoutOrder = -10 + n,
@@ -1780,7 +1747,6 @@ do
 			if not cornerBox:IsFocused() then cornerBox.Text = tostring(settings_.corner) end
 			if GUI_ALPHA ~= settings_.alpha or CORNER ~= settings_.corner then applyLook() end
 			refreshNotify()
-			save()
 			task.wait(1)
 		end
 	end)
@@ -1814,10 +1780,6 @@ do
 	}
 	local colorButton = row("Color", "TextButton", "")
 	local sizeBox = row("Text size (-2..4)", "TextBox", "")
-	local autoBox = row("Autostart", "TextBox", settings_.autostart)
-	autoBox.PlaceholderText = "antiall, speed 30"
-	autoBox.ClearTextOnFocus = false
-	autoBox.TextTruncate = Enum.TextTruncate.AtEnd
 
 	local currentColor, currentSize = BLACK, 0
 	local function applyStyle()
@@ -1850,7 +1812,6 @@ do
 		settings_.textSize = tonumber(sizeBox.Text) or settings_.textSize
 		applyStyle()
 	end)
-	autoBox.FocusLost:Connect(function() settings_.autostart = autoBox.Text end)
 
 	-- ===== PLAYERS WINDOW (vigot) =====
 
@@ -1944,17 +1905,7 @@ do
 				or settings_.textSize ~= currentSize then
 				applyStyle()
 			end
-			if not autoBox:IsFocused() then autoBox.Text = settings_.autostart end
 			task.wait(1)
-		end
-	end)
-
-	-- autostart commands, separated by commas
-	task.defer(function()
-		local blocked = { rejoin = true, reset = true, rs = true, rj = true, refresh = true, re = true, exit = true }
-		for command in settings_.autostart:gmatch("[^,]+") do
-			local name = command:lower():match("%a+")
-			if name and not blocked[name] then run(command) end
 		end
 	end)
 end
@@ -2105,6 +2056,14 @@ do
 			applyFonts()
 		end)
 	end
+	local aa = make("TextButton", {
+		Position = UDim2.new(1, -50, 0, 0), Size = UDim2.fromOffset(24, 22),
+		BackgroundTransparency = 1, Text = "Aa", TextColor3 = WHITE, TextSize = 11, ZIndex = 2,
+	}, start)
+	aa.Activated:Connect(function()
+		start:Destroy() -- the start window would cover the font list
+		openWindow(fontWindow)
+	end)
 	row("Font", "TextButton", "Aa").Activated:Connect(function() openWindow(fontWindow) end)
 	commands.fonts = function() openWindow(fontWindow) end
 	table.insert(names, "fonts")
@@ -2555,4 +2514,22 @@ do
 		end
 		menu.Size = small and UDim2.fromOffset(full.X.Offset, 30) or full
 	end)
+end
+
+-- ===== MAIN ADMIN: TP TOOL AND UCMD SHORTCUTS =====
+
+do
+	-- the TP tool from link 2 (tpl), started from the main admin
+	commands.tptool = function()
+		notify(url2.tpl())
+	end
+	commands.uc1 = function() openUcmd(1) end
+	commands.uc2 = function() openUcmd(2) end
+	for _, name in { "tptool", "uc1", "uc2", "ucmd1", "ucmd2" } do
+		table.insert(names, name)
+	end
+	make("TextLabel", {
+		Size = UDim2.new(1, -10, 0, 22), LayoutOrder = 800, BackgroundTransparency = 1,
+		Text = "tptool", TextColor3 = WHITE, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+	}, mainWindow:FindFirstChildOfClass("ScrollingFrame"))
 end
