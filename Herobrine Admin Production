@@ -909,10 +909,16 @@ local function restoreTouch()
 end
 
 local function blockTouch(char, root)
-	local reach = 25 + root.AssemblyLinearVelocity.Magnitude * 0.25
-	for _, part in workspace:GetPartBoundsInRadius(root.Position, reach) do
-		if part.CanTouch and not part:IsDescendantOf(char) and not part:IsA("SpawnLocation")
-			and not part:FindFirstAncestorOfClass("Tool") and part:FindFirstChildOfClass("TouchTransmitter") then
+	local radius = 12 + root.AssemblyLinearVelocity.Magnitude * 0.2
+	for _, part in workspace:GetPartBoundsInRadius(root.Position, radius) do
+		if part.CanTouch then
+			touchOff[part] = true
+			part.CanTouch = false
+		end
+	end
+	-- the body itself, so fast kill parts from far away do not register either
+	for _, part in char:GetDescendants() do
+		if part:IsA("BasePart") and part.CanTouch then
 			touchOff[part] = true
 			part.CanTouch = false
 		end
@@ -1065,29 +1071,22 @@ local antiHeartbeat = RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 
-	-- limit fall speed and stop sharply just above the ground
-	if anti.fall and not flying and not hum.SeatPart then
-		local v = root.AssemblyLinearVelocity
-		if v.Y < -30 then
-			local params = RaycastParams.new()
-			params.FilterType = Enum.RaycastFilterType.Exclude
-			params.FilterDescendantsInstances = { char }
-			params.RespectCanCollide = true
-			local reach = 10 - v.Y * math.max(dt, 1 / 60) * 6
-			if workspace:Raycast(root.Position, Vector3.new(0, -reach, 0), params) then
-				root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
-				hum:ChangeState(Enum.HumanoidStateType.Landed)
-			elseif v.Y < -60 then
-				root.AssemblyLinearVelocity = Vector3.new(v.X, -60, v.Z)
-			end
-		end
-	end
-
 	lastPos = root.Position
 	if not flung and hum.FloorMaterial ~= Enum.Material.Air and root.AssemblyLinearVelocity.Magnitude < hum.WalkSpeed * 1.5 + 10
 		and root.AssemblyAngularVelocity.Magnitude < 10 then
 		safeCF = root.CFrame
 	end
+end)
+
+-- anti fall damage
+local fallConn = RunService.Heartbeat:Connect(function()
+	if not anti.fall or flying then return end
+	local _, hum, root = getChar()
+	if not (hum and root) or hum.SeatPart then return end
+	local velocity = root.AssemblyLinearVelocity
+	root.AssemblyLinearVelocity = Vector3.zero
+	RunService.RenderStepped:Wait()
+	if root.Parent then root.AssemblyLinearVelocity = velocity end
 end)
 
 -- anti afk: runs every time Roblox marks you idle
@@ -1118,6 +1117,7 @@ local function stopAnti()
 	for key in anti do setAnti(key, false) end
 	antiStepped:Disconnect()
 	antiHeartbeat:Disconnect()
+	fallConn:Disconnect()
 	idleConn:Disconnect()
 end
 
