@@ -12,12 +12,28 @@ local DARK_GRAY = Color3.fromRGB(55, 55, 55)
 local SIZE, FLY_SIZE, MAX_TRAIL = 28, 40, 300
 local FIELD_Y, CLEAR_DELAY = 0.42, 2
 
-local settings_ = { prefix = ";", autoClear = false, keepStats = false, particles = true }
+local settings_ = { prefix = ";", autoClear = false, keepStats = false, particles = true,
+	notify = true, alpha = 0.35, corner = 2, noteX = 0, noteY = 0 }
+
+-- ===== СОХРАНЕНИЕ =====
+local HttpService = game:GetService("HttpService")
+local SAVE_FILE = "HA_Settings.json"
+local saved = {}
+pcall(function()
+	if isfile(SAVE_FILE) then
+		local data = HttpService:JSONDecode(readfile(SAVE_FILE))
+		if type(data) == "table" then saved = data end
+	end
+end)
+for key, default in settings_ do
+	if type(saved[key]) == type(default) then settings_[key] = saved[key] end
+end
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 while playerGui:FindFirstChild("HA") do playerGui.HA:Destroy() end
 
 local function make(class, props, parent)
+	if props.TextSize and props.TextSize >= 12 then props.TextSize -= 2 end
 	local obj = Instance.new(class)
 	for k, v in props do obj[k] = v end
 	obj.Parent = parent
@@ -31,12 +47,16 @@ local gui = make("ScreenGui", {
 }, playerGui)
 while gui.AbsoluteSize.X == 0 do task.wait() end
 
-local GUI_ALPHA = 0.35 -- прозрачность всех окон админа
+local GUI_ALPHA = settings_.alpha -- прозрачность всех окон админа
 local CMD_ALPHA = 0.27 -- прозрачность плашки CMD
+
+local CORNER = settings_.corner -- 0 = совсем острые углы
 
 local function style(obj, radius)
 	obj.BackgroundTransparency = GUI_ALPHA
-	make("UICorner", { CornerRadius = radius }, obj)
+	-- круг HA остается круглым, у всего остального острые углы
+	local corner = obj.Name == "HACircle" and radius or UDim.new(0, CORNER)
+	make("UICorner", { CornerRadius = corner }, obj)
 	make("UIStroke", { Color = WHITE, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, obj)
 end
 
@@ -83,6 +103,7 @@ local input = make("TextBox", {
 }, field)
 
 local circle = make("TextButton", {
+	Name = "HACircle",
 	AnchorPoint = Vector2.new(0.5, 0.5),
 	Position = UDim2.fromOffset(gui.AbsoluteSize.X / 2, 80),
 	Size = UDim2.fromOffset(SIZE, SIZE), BackgroundColor3 = BLACK,
@@ -372,8 +393,8 @@ local urlMode = 1
 
 local usedBox = make("TextLabel", {
 	AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 40),
-	Size = UDim2.fromOffset(200, 24), BackgroundColor3 = BLACK,
-	TextColor3 = WHITE, TextSize = 11, TextTruncate = Enum.TextTruncate.AtEnd,
+	Size = UDim2.fromOffset(180, 20), BackgroundColor3 = BLACK,
+	TextColor3 = WHITE, TextSize = 10, TextTruncate = Enum.TextTruncate.AtEnd,
 	Visible = false, ZIndex = 8,
 }, gui)
 style(usedBox, UDim.new(0, 6))
@@ -401,6 +422,7 @@ local function describe(text)
 end
 
 local function showCmd(message)
+	if not settings_.notify then return end
 	usedId += 1
 	local id = usedId
 	usedBox.Text = "CMD | " .. message
@@ -593,14 +615,15 @@ local tpConn = RunService.Heartbeat:Connect(function(dt)
 end)
 
 local info = make("TextLabel", {
-	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 40),
-	Size = UDim2.fromOffset(220, 26), BackgroundColor3 = BLACK, TextColor3 = WHITE,
+	AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 174),
+	Size = UDim2.fromOffset(180, 22), BackgroundColor3 = BLACK, TextColor3 = WHITE,
 	TextSize = 13, Visible = false, ZIndex = 7,
 }, gui)
 style(info, UDim.new(1, 0))
 
 local infoId = 0
 local function notify(text)
+	if not settings_.notify then return end
 	infoId += 1
 	local id = infoId
 	info.Text = text
@@ -792,6 +815,8 @@ row("All settings", "TextButton", "Reset").Activated:Connect(function()
 	for _, reset in resets do reset() end
 	settings_.prefix, settings_.particles = ";", true
 	settings_.autoClear, settings_.keepStats = false, false
+	settings_.notify, settings_.alpha, settings_.corner = true, 0.35, 2
+	settings_.noteX, settings_.noteY = 0, 0
 	prefixBox.Text = ";"
 	for _, refreshText in refreshers do refreshText() end
 end)
@@ -1487,7 +1512,7 @@ end
 
 local typingId = 0
 input:GetPropertyChangedSignal("Text"):Connect(function()
-	input.TextSize = input.Text == "" and 9 or 18
+	input.TextSize = input.Text == "" and 9 or 14
 	updateHints()
 	typingId += 1
 	local id = typingId
@@ -1580,8 +1605,9 @@ print("Herobrine Admin (Shashlik-style commands) loaded!")
 
 do
 	local welcome = make("TextLabel", {
+		Name = "HAWelcome",
 		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 72),
-		Size = UDim2.fromOffset(240, 112), BackgroundColor3 = BLACK, TextColor3 = WHITE,
+		Size = UDim2.fromOffset(210, 96), BackgroundColor3 = BLACK, TextColor3 = WHITE,
 		TextSize = 13, Font = Enum.Font.GothamBold, TextWrapped = true, Visible = false, ZIndex = 8,
 	}, gui)
 	style(welcome, UDim.new(0, 10))
@@ -1603,5 +1629,185 @@ do
 		appear(welcome)
 		task.wait(8)
 		if gui.Parent then vanish(welcome) end
+	end)
+end
+
+-- ===== НАСТРОЙКИ: ПЕРЕТАСКИВАНИЕ, ПОИСК, СОХРАНЕНИЕ =====
+
+do
+	-- все уведомления двигаются вместе, место запоминается
+	local notes = { [usedBox] = 40, [info] = 174 }
+	local welcomeBox = gui:FindFirstChild("HAWelcome")
+	if welcomeBox then notes[welcomeBox] = 72 end
+
+	local function placeNotes()
+		for box, y in notes do
+			box.Position = UDim2.new(1, -8 + settings_.noteX, 0, y + settings_.noteY)
+		end
+	end
+
+	local held, from, startX, startY = nil, nil, 0, 0
+	for box in notes do
+		box.Active = true
+		box.InputBegan:Connect(function(i)
+			if isPress(i) then held, from, startX, startY = i, i.Position, settings_.noteX, settings_.noteY end
+		end)
+	end
+	local moveConn = UIS.InputChanged:Connect(function(i)
+		if held and sameMove(held, i) then
+			local d, screen = i.Position - from, gui.AbsoluteSize
+			settings_.noteX = math.clamp(startX + d.X, math.min(218 - screen.X, 0), 0)
+			settings_.noteY = math.clamp(startY + d.Y, -36, math.max(screen.Y - 200, 0))
+			placeNotes()
+		end
+	end)
+	local endConn = UIS.InputEnded:Connect(function(i)
+		if held and sameEnd(held, i) then held = nil end
+	end)
+	placeNotes()
+
+	-- прозрачность и углы меняются сразу
+	local function applyLook()
+		GUI_ALPHA, CORNER = settings_.alpha, settings_.corner
+		for _, obj in gui:GetDescendants() do
+			if obj:IsA("UICorner") and obj.Parent ~= circle then
+				obj.CornerRadius = UDim.new(0, CORNER)
+				if obj.Parent ~= usedBox then obj.Parent.BackgroundTransparency = GUI_ALPHA end
+			end
+		end
+		circle.BackgroundTransparency = GUI_ALPHA
+	end
+
+	local alphaBox = row("Transparency %", "TextBox", "")
+	local cornerBox = row("Corner size", "TextBox", "")
+	alphaBox.FocusLost:Connect(function()
+		local n = tonumber(alphaBox.Text)
+		if n then settings_.alpha = math.clamp(n, 0, 90) / 100 end
+		applyLook()
+	end)
+	cornerBox.FocusLost:Connect(function()
+		local n = tonumber(cornerBox.Text)
+		if n then settings_.corner = math.clamp(math.floor(n), 0, 14) end
+		applyLook()
+	end)
+	local refreshNotify = toggleRow("Notifications", "notify")
+
+	local antiButtons = {}
+	for _, item in { { "fling", "AntiFling" }, { "afk", "AntiAFK" }, { "slap", "AntiSlap" },
+		{ "ragdoll", "AntiRagdoll" }, { "kill", "AntiKill" }, { "bring", "AntiBring" }, { "fall", "AntiFallDmg" } } do
+		local key = item[1]
+		local button = row(item[2], "TextButton", "OFF")
+		antiButtons[key] = button
+		button.Activated:Connect(function() setAnti(key, not anti[key]) end)
+	end
+
+	local function resetNotes()
+		settings_.noteX, settings_.noteY = 0, 0
+		placeNotes()
+	end
+	row("Notify position", "TextButton", "Reset").Activated:Connect(resetNotes)
+
+	-- применяем сохраненное
+	if type(saved.anti) == "table" then
+		for key in anti do
+			if saved.anti[key] == true then setAnti(key, true) end
+		end
+	end
+	local _, hum = getChar()
+	if type(saved.speed) == "number" then
+		wantedSpeed = saved.speed
+		if hum then hum.WalkSpeed = wantedSpeed end
+	end
+	if type(saved.jump) == "number" then
+		wantedJump = saved.jump
+		if hum then
+			hum.UseJumpPower = true
+			hum.JumpPower = wantedJump
+		end
+	end
+	if type(saved.fly) == "number" then
+		flySpeed = math.clamp(saved.fly, 1, 10000)
+		speedBox.Text, flyBox.Text = tostring(flySpeed), tostring(flySpeed)
+	end
+
+	local lastSaved = nil
+	local function save()
+		local data = table.clone(settings_)
+		data.anti, data.speed, data.jump, data.fly = anti, wantedSpeed, wantedJump, flySpeed
+		local text = HttpService:JSONEncode(data)
+		if text == lastSaved then return true end
+		local ok = pcall(function() writefile(SAVE_FILE, text) end)
+		if ok then lastSaved = text end
+		return ok
+	end
+
+	-- кнопка свернуть
+	local function addMinimize(window)
+		local full, small = window.Size, false
+		local button = make("TextButton", {
+			Position = UDim2.new(1, -54, 0, 2), Size = UDim2.fromOffset(24, 26),
+			BackgroundTransparency = 1, Text = "_", TextColor3 = WHITE, TextSize = 14, ZIndex = 2,
+		}, window)
+		button.Activated:Connect(function()
+			small = not small
+			window.Size = small and UDim2.fromOffset(full.X.Offset, 32) or full
+			for _, child in window:GetChildren() do
+				if child:IsA("ScrollingFrame") or child.Name == "Search" then child.Visible = not small end
+			end
+		end)
+	end
+	addMinimize(mainWindow)
+	addMinimize(settingsWindow)
+
+	-- поиск по командам
+	local list = mainWindow:FindFirstChildOfClass("ScrollingFrame")
+	list.Position, list.Size = UDim2.fromOffset(10, 58), UDim2.new(1, -16, 1, -66)
+	local search = make("TextBox", {
+		Name = "Search", Position = UDim2.fromOffset(10, 32), Size = UDim2.new(1, -20, 0, 22),
+		BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 12,
+		Text = "", PlaceholderText = "Search...", ClearTextOnFocus = false,
+	}, mainWindow)
+	style(search, UDim.new(0, CORNER))
+	search:GetPropertyChangedSignal("Text"):Connect(function()
+		local typed = search.Text:lower()
+		for _, label in list:GetChildren() do
+			if label:IsA("TextLabel") then label.Visible = label.Text:lower():find(typed, 1, true) ~= nil end
+		end
+	end)
+
+	commands.settings = function() openWindow(settingsWindow) end
+	commands.savesettings = function() notify(save() and "Settings saved" or "Saving is not supported") end
+	commands.resetnotify = resetNotes
+	commands.serverinfo = function() notify("Players: " .. #Players:GetPlayers() .. "/" .. Players.MaxPlayers) end
+	commands.age = function() notify("Account age: " .. player.AccountAge .. " days") end
+	commands.exit = function()
+		save()
+		gui:Destroy()
+	end
+	for n, name in { "settings", "savesettings", "resetnotify", "serverinfo", "age", "exit" } do
+		table.insert(names, name)
+		make("TextLabel", {
+			Size = UDim2.new(1, -10, 0, 22), LayoutOrder = -10 + n,
+			BackgroundTransparency = 1, Text = name, TextColor3 = WHITE, TextSize = 14,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		}, list)
+	end
+
+	gui.Destroying:Connect(function()
+		moveConn:Disconnect()
+		endConn:Disconnect()
+	end)
+
+	-- автосохранение и обновление окна настроек
+	task.spawn(function()
+		while gui.Parent do
+			for key, button in antiButtons do button.Text = anti[key] and "ON" or "OFF" end
+			if not alphaBox:IsFocused() then alphaBox.Text = tostring(math.round(settings_.alpha * 100)) end
+			if not cornerBox:IsFocused() then cornerBox.Text = tostring(settings_.corner) end
+			if GUI_ALPHA ~= settings_.alpha or CORNER ~= settings_.corner then applyLook() end
+			refreshNotify()
+			save()
+			task.wait(1)
+		end
 	end)
 end
