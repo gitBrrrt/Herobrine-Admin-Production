@@ -910,6 +910,18 @@ end
 
 local function blockTouch(char, root)
 	local radius = 12 + root.AssemblyLinearVelocity.Magnitude * 0.2
+	for _, part in workspace:GetPartBoundsInRadius(root.Position, radius + 8) do
+		if part.Anchored or part:IsDescendantOf(char) or part.AssemblyRootPart == root.AssemblyRootPart then continue end
+		-- keep a calm loose platform under your feet solid
+		local under = part.Position.Y + part.Size.Y / 2 < root.Position.Y - 2
+			and part.AssemblyLinearVelocity.Magnitude < 5 and part.AssemblyAngularVelocity.Magnitude < 5
+		if not under then
+			if part.CanCollide then
+				if not changedParts[part] then changedParts[part] = { true, part.CanTouch } end
+				part.CanCollide = false
+			end
+		end
+	end
 	for _, part in workspace:GetPartBoundsInRadius(root.Position, radius) do
 		if part.CanTouch then
 			touchOff[part] = true
@@ -2532,4 +2544,137 @@ do
 		Size = UDim2.new(1, -10, 0, 22), LayoutOrder = 800, BackgroundTransparency = 1,
 		Text = "tptool", TextColor3 = WHITE, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
 	}, mainWindow:FindFirstChildOfClass("ScrollingFrame"))
+end
+
+-- ===== WAYPOINTS, UNALL, ANTIVOID =====
+
+do
+	local function addCommand(name, list, action, shown)
+		list[name] = action
+		table.insert(names, name)
+		make("TextLabel", {
+			Size = UDim2.new(1, -10, 0, 22), LayoutOrder = 850, BackgroundTransparency = 1,
+			Text = shown or name, TextColor3 = WHITE, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
+		}, mainWindow:FindFirstChildOfClass("ScrollingFrame"))
+	end
+
+	-- waypoints (kept until the script is closed)
+	local waypoints = {}
+	addCommand("waypoint", textCommands, function(name)
+		local _, _, root = getChar()
+		if not root then return end
+		if name == "" then return notify("Use: waypoint (name)") end
+		waypoints[name] = root.CFrame
+		notify("Waypoint saved: " .. name)
+	end, "waypoint (name)")
+	addCommand("gotowaypoint", textCommands, function(name)
+		local char = getChar()
+		if not char or not waypoints[name] then return notify("No waypoint: " .. name) end
+		allowTeleport()
+		char:PivotTo(waypoints[name])
+	end, "gotowaypoint (name)")
+	addCommand("delwaypoint", textCommands, function(name)
+		waypoints[name] = nil
+		notify("Waypoint removed: " .. name)
+	end, "delwaypoint (name)")
+	addCommand("waypoints", commands, function()
+		local list = {}
+		for name in waypoints do table.insert(list, name) end
+		notify(#list > 0 and table.concat(list, ", ") or "No waypoints yet")
+	end)
+
+	-- antivoid: back to the last ground you stood on
+	local antiVoid, ground = false, nil
+	local voidConn = RunService.Heartbeat:Connect(function()
+		local _, hum, root = getChar()
+		if not (antiVoid and hum and root) then return end
+		local height = workspace.FallenPartsDestroyHeight
+		if height ~= height then height = -500 end -- some scripts set it to NaN
+		if root.Position.Y < height + 60 and ground then
+			allowTeleport()
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.CFrame = ground + Vector3.new(0, 3, 0)
+		elseif hum.FloorMaterial ~= Enum.Material.Air then
+			ground = root.CFrame
+		end
+	end)
+	local voidRespawn = player.CharacterAdded:Connect(function() ground = nil end)
+	addCommand("antivoid", commands, function() antiVoid = true end)
+	addCommand("unantivoid", commands, function() antiVoid = false end)
+
+	-- unall: switch everything off
+	local startGravity = workspace.Gravity
+	addCommand("unall", commands, function()
+		for name, action in commands do
+			if name:sub(1, 2) == "un" and name ~= "unall" and name ~= "unhelp" then
+				pcall(action)
+			end
+		end
+		antiVoid = false
+		workspace.Gravity = startGravity
+		wantedSpeed, wantedJump = nil, nil
+		local _, hum = getChar()
+		if hum then
+			local starter = game:GetService("StarterPlayer")
+			hum.WalkSpeed = starter.CharacterWalkSpeed
+			hum.JumpPower = starter.CharacterJumpPower
+		end
+		notify("Everything is off")
+	end)
+
+	gui.Destroying:Connect(function()
+		voidConn:Disconnect()
+		voidRespawn:Disconnect()
+	end)
+end
+
+-- ===== SHORT VERSIONS OF ALL COMMANDS =====
+
+do
+	local short = {
+		antifling = "afling anf", antiafk = "aafk afk", antislap = "aslap ans", antiragdoll = "aragdoll anr",
+		antikill = "akill ank", antibring = "abring anb", antifalldmg = "afall anfd", antiall = "aall ana",
+		antivoid = "avoid anv", fly = "fl", noclip = "nc ncl", speed = "ws spd", jump = "jp jmp",
+		gravity = "grav gr", tpwalk = "tpw", spin = "sp", infjump = "ij", ["goto"] = "tp gt",
+		tweengoto = "ttp tg", view = "vw", tocam = "tc", fov = "fv", zoom = "zm", fullbright = "fb",
+		day = "dy", night = "nt", fpsboost = "fpsb", sit = "st", reset = "rs", refresh = "re ref",
+		equiptools = "et", rejoin = "rj", fps = "fp", ping = "pg", prefix = "pf", cmdcount = "cc",
+		playerinfo = "hp pi", prox = "px", spdmtr = "sm", help = "hl", maincmd = "mc", cmdmn1 = "c1",
+		cmdmn2 = "c2", ucmd = "uc", tptool = "tpt", freecam = "fc", serverhop = "shop sh",
+		checkp = "cp", waypoint = "wp", gotowaypoint = "gwp", delwaypoint = "dwp", waypoints = "wps",
+		unall = "ua", settings = "set cfg", vigot = "vg", fonts = "aa", serverinfo = "si", age = "ag",
+		exit = "ex", resetnotify = "rn", alias = "al", unalias = "ual",
+	}
+	-- "un" versions: antifling -> unafling, unanf
+	for name, list in table.clone(short) do
+		if table.find(names, "un" .. name) then
+			short["un" .. name] = "un" .. list:gsub(" ", " un")
+		end
+	end
+
+	for name, list in short do
+		for alias in list:gmatch("%a+%d?") do
+			if not table.find(names, alias) and (aliases[alias] == nil or aliases[alias] == name) then
+				aliases[alias] = name
+				shortNames[name] = shortNames[name] or alias
+			end
+		end
+	end
+
+	-- show the short versions in the command list
+	for _, label in mainWindow:FindFirstChildOfClass("ScrollingFrame"):GetChildren() do
+		if not label:IsA("TextLabel") or label.Text:find("=") then continue end
+		local found = {}
+		local first = label.Text:match("^(%a+%d?)")
+		if first and short[first:lower()] then
+			for alias in short[first:lower()]:gmatch("%S+") do
+				if aliases[alias] == first:lower() then table.insert(found, alias) end
+			end
+		end
+		if #found > 0 then
+			label.Text ..= "  [" .. table.concat(found, ", ") .. "]"
+			label.TextWrapped = true
+			label.AutomaticSize = Enum.AutomaticSize.Y
+		end
+	end
 end
