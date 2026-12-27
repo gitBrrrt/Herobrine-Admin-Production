@@ -1,3 +1,7 @@
+-- HA Client Admin + Fling
+-- Запускать на КЛИЕНТЕ (LocalScript или executor)
+-- Herobrine Admin Production + клиентский флинг
+
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -6,6 +10,7 @@ local Lighting = game:GetService("Lighting")
 local TextChatService = game:GetService("TextChatService")
 local Stats = game:GetService("Stats")
 local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
 
 local BLACK, WHITE = Color3.new(0, 0, 0), Color3.new(1, 1, 1)
 local DARK_GRAY = Color3.fromRGB(55, 55, 55)
@@ -16,7 +21,6 @@ local settings_ = { prefix = ";", autoClear = false, keepStats = false, particle
 	notify = true, alpha = 0.35, corner = 2, noteX = 0, noteY = 0,
 	color = 1, textSize = 0, autostart = "", font = "", binds = {}, aliases = {} }
 
-local HttpService = game:GetService("HttpService")
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 while playerGui:FindFirstChild("HA") do playerGui.HA:Destroy() end
@@ -36,14 +40,12 @@ local gui = make("ScreenGui", {
 }, playerGui)
 while gui.AbsoluteSize.X == 0 do task.wait() end
 
-local GUI_ALPHA = settings_.alpha -- transparency of all admin windows
-local CMD_ALPHA = 0.27 -- CMD box transparency
-
-local CORNER = settings_.corner -- 0 = fully sharp corners
+local GUI_ALPHA = settings_.alpha
+local CMD_ALPHA = 0.27
+local CORNER = settings_.corner
 
 local function style(obj, radius)
 	obj.BackgroundTransparency = GUI_ALPHA
-	-- the HA circle stays round, everything else is sharp
 	local corner = obj.Name == "HACircle" and radius or UDim.new(0, CORNER)
 	make("UICorner", { CornerRadius = corner }, obj)
 	make("UIStroke", { Color = WHITE, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, obj)
@@ -231,17 +233,17 @@ local mainLines = {
 	"fov N", "zoom N", "fullbright / unfullbright", "day / night", "fpsboost",
 	"sit", "reset", "refresh", "equiptools", "rejoin",
 	"fps", "ping", "prefix symbol", "cmdcount",
+	"fling name / fg", "tf (touch fling)", "unfling",
 	"--- short ---", "hp = playerinfo", "tpw = tpwalk", "tp = goto", "ttp = tweengoto", "nc = noclip",
 	"ws = speed", "jp = jump", "grav = gravity", "ij = infjump", "fb = fullbright",
-	"rj = rejoin", "re = refresh", "rs = reset", "et = equiptools", 
+	"rj = rejoin", "re = refresh", "rs = reset", "et = equiptools",
 	"mc = MainCmd", "c1 = CmdMn1", "c2 = CmdMn2", "uc = Ucmd",
 }
 
 -- ====================== URL COMMANDS ======================
 
 local url1, url2 = {}, {}
-
-local openFly -- forward declaration
+local openFly
 
 local function loadRemote(url, name)
 	local ok, err = pcall(function()
@@ -254,56 +256,22 @@ local function loadRemote(url, name)
 	end
 end
 
--- ===== URL 1 Commands =====
 url1.hchat = function()
 	return loadRemote("https://raw.githubusercontent.com/gitBrrrt/Herobrine-FE-Chat-Universal/refs/heads/main/Herobrine-FE-Chat-Universal", "hchat")
 end
+url1.pickup = function() return loadRemote("https://pastebin.com/raw/rB6BJgq3", "pickup") end
+url1.esp = function() return loadRemote("https://pastebin.com/raw/i65tRPsS", "esp") end
+url1.inv = function() return loadRemote("https://rawscripts.net/raw/Universal-Script-Invisible-script-20557", "inv") end
+url1.xbp = function() return loadRemote("https://raw.githubusercontent.com/gitBrrrt/Full-Xero-Bring/refs/heads/main/Full%20Xero%20Bring%20Part", "xbp") end
 
-url1.pickup = function()
-    return loadRemote("https://pastebin.com/raw/rB6BJgq3", "pickup")
-end
-
-url1.esp = function()
-    return loadRemote("https://pastebin.com/raw/i65tRPsS", "esp")
-end
-
-url1.inv = function()
-    return loadRemote("https://rawscripts.net/raw/Universal-Script-Invisible-script-20557", "inv")
-end
-
-url1.xbp = function()
-    return loadRemote("https://raw.githubusercontent.com/gitBrrrt/Full-Xero-Bring/refs/heads/main/Full%20Xero%20Bring%20Part", "xbp")
-end
-
----- URL 2 CMD ----
-url2.tpl = function()
-    return loadRemote("https://pastebin.com/raw/PBhyWd4S", "tpl")
-end
-
-url2.inTel = function()
-    return loadRemote("https://raw.githubusercontent.com/SAZXHUB/Control-update/main/README.md", "inTel")
-end
-
-url2.jk6 = function()
-    return loadRemote("https://pastefy.app/wa3v2Vgm/raw", "jk6")
-end
-
-url2.jk15 = function()
-    return loadRemote("https://pastefy.app/YZoglOyJ/raw", "jk15")
-end
-
-url2.dex = function()
-    return loadRemote("https://raw.githubusercontent.com/infyiff/backup/refs/heads/main/dexplusplus.lua", "dex")
-end
-
-url2.fg = function()
-    return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/FlingGui", "fg")
-end
+url2.tpl = function() return loadRemote("https://pastebin.com/raw/PBhyWd4S", "tpl") end
+url2.inTel = function() return loadRemote("https://raw.githubusercontent.com/SAZXHUB/Control-update/main/README.md", "inTel") end
+url2.jk6 = function() return loadRemote("https://pastefy.app/wa3v2Vgm/raw", "jk6") end
+url2.jk15 = function() return loadRemote("https://pastefy.app/YZoglOyJ/raw", "jk15") end
+url2.dex = function() return loadRemote("https://raw.githubusercontent.com/infyiff/backup/refs/heads/main/dexplusplus.lua", "dex") end
+url2.fg = function() return loadRemote("https://github.com/sovetskii-shashlik/Test/raw/main/FlingGui", "fg") end
 
 url1.fly1 = function() openFly() end
-url1.fly2 = url1.fly2 -- already defined
-
--- URL 2 
 url2.fly1 = function() openFly() end
 
 -- ====================== WINDOWS ======================
@@ -415,7 +383,6 @@ local function showCmd(message)
 	usedId += 1
 	local id = usedId
 	usedBox.Text = "CMD | " .. message
-	-- hide and show again so particles fly from the circle every time
 	stopEffect(usedBox)
 	usedBox.Visible = false
 	appear(usedBox)
@@ -459,6 +426,74 @@ ucmdBox.FocusLost:Connect(function(enterPressed)
 	else
 		ucmdStatus.Text = "Unknown command in UCMDS " .. urlMode
 		showError()
+	end
+end)
+
+-- ===== FLING (CLIENT) =====
+
+local flung = {}
+local touchFling = false
+local FLING_POWER = 900
+local FLING_SPIN = 80
+
+local function flingTarget(target)
+	if target == player then return end
+	local root, hum = nil, nil
+	if target.Character then
+		root = target.Character:FindFirstChild("HumanoidRootPart")
+		hum = target.Character:FindFirstChildOfClass("Humanoid")
+	end
+	if not (root and hum) then return end
+	if flung[target] then return end
+	flung[target] = true
+
+	pcall(function() root:SetNetworkOwner(player) end)
+
+	hum.Sit = false
+	hum.PlatformStand = true
+	root.Anchored = false
+
+	root.AssemblyLinearVelocity = Vector3.new(
+		math.random(-FLING_POWER, FLING_POWER),
+		FLING_POWER,
+		math.random(-FLING_POWER, FLING_POWER)
+	)
+	root.AssemblyAngularVelocity = Vector3.new(FLING_SPIN, FLING_SPIN, FLING_SPIN)
+
+	task.delay(2, function()
+		flung[target] = nil
+	end)
+end
+
+local function flingAll()
+	for _, p in Players:GetPlayers() do
+		if p ~= player then flingTarget(p) end
+	end
+end
+
+local function flingByName(name)
+	name = (name or ""):lower():match("^%s*(.-)%s*$")
+	if name == "" then return false end
+	for _, p in Players:GetPlayers() do
+		if p ~= player and (p.Name:lower():sub(1, #name) == name or p.DisplayName:lower():sub(1, #name) == name) then
+			flingTarget(p)
+			return true
+		end
+	end
+	return false
+end
+
+local touchFlingConn = RunService.Heartbeat:Connect(function()
+	if not touchFling then return end
+	local _, _, root = getChar()
+	if not root then return end
+	for _, p in Players:GetPlayers() do
+		if p == player then continue end
+		local otherChar = p.Character
+		local otherRoot = otherChar and otherChar:FindFirstChild("HumanoidRootPart")
+		if otherRoot and (otherRoot.Position - root.Position).Magnitude < 6 then
+			flingTarget(p)
+		end
 	end
 end)
 
@@ -883,10 +918,10 @@ local VirtualUser = nil
 pcall(function() VirtualUser = game:GetService("VirtualUser") end)
 
 local anti = { fling = false, slap = false, ragdoll = false, kill = false, bring = false, fall = false, afk = false }
-local changedParts = {} -- parts whose collisions we turned off
+local changedParts = {}
 local safeCF, lastPos, lastChar = nil, nil, nil
-local blocked, lastNotice = 0, 0 -- blocked parts counter
-local pauseUntil = 0 -- no rollback during your own teleport
+local blocked, lastNotice = 0, 0
+local pauseUntil = 0
 
 local function allowTeleport()
 	pauseUntil = os.clock() + 3
@@ -901,7 +936,7 @@ local function ghost(part)
 	end
 end
 
-local touchOff = {} -- kill parts whose touch we turned off
+local touchOff = {}
 
 local function restoreTouch()
 	for part in touchOff do part.CanTouch = true end
@@ -912,7 +947,6 @@ local function blockTouch(char, root)
 	local radius = 12 + root.AssemblyLinearVelocity.Magnitude * 0.2
 	for _, part in workspace:GetPartBoundsInRadius(root.Position, radius + 8) do
 		if part.Anchored or part:IsDescendantOf(char) or part.AssemblyRootPart == root.AssemblyRootPart then continue end
-		-- keep a calm loose platform under your feet solid
 		local under = part.Position.Y + part.Size.Y / 2 < root.Position.Y - 2
 			and part.AssemblyLinearVelocity.Magnitude < 5 and part.AssemblyAngularVelocity.Magnitude < 5
 		if not under then
@@ -928,7 +962,6 @@ local function blockTouch(char, root)
 			part.CanTouch = false
 		end
 	end
-	-- the body itself, so fast kill parts from far away do not register either
 	for _, part in char:GetDescendants() do
 		if part:IsA("BasePart") and part.CanTouch then
 			touchOff[part] = true
@@ -972,7 +1005,7 @@ local function blockParts(char, root)
 			local spin = part.AssemblyAngularVelocity.Magnitude
 			local speed = part.AssemblyLinearVelocity.Magnitude
 			if changedParts[part] then
-				ghost(part) -- the game may have turned collision back on
+				ghost(part)
 			elseif spin > 20 or speed > 30 then
 				ghost(part)
 				if changedParts[part] then found += 1 end
@@ -988,7 +1021,6 @@ local function blockParts(char, root)
 	end
 end
 
--- before physics: collisions
 local antiStepped = RunService.Stepped:Connect(function()
 	local char, _, root = getChar()
 	if not root then return end
@@ -1003,12 +1035,10 @@ local antiStepped = RunService.Stepped:Connect(function()
 		end
 	end
 
-	-- ring parts and fling parts
 	if anti.kill or anti.fling then blockParts(char, root) end
 	if anti.kill then blockTouch(char, root) end
 end)
 
--- after physics: velocity, position, ragdoll, fall
 local antiHeartbeat = RunService.Heartbeat:Connect(function(dt)
 	local char, hum, root = getChar()
 	if not (hum and root) or hum.Health <= 0 then return end
@@ -1055,42 +1085,40 @@ local antiHeartbeat = RunService.Heartbeat:Connect(function(dt)
 		end
 	end
 
-	local flung = false
+	local flung_ = false
 	if (anti.fling or anti.kill) and not flying and not hum.SeatPart then
 		local v = root.AssemblyLinearVelocity
 		local limit = math.max(250, hum.WalkSpeed * 3, hum.JumpPower * 2)
 		if Vector3.new(v.X, math.max(v.Y, 0), v.Z).Magnitude > limit then
-			flung = true
+			flung_ = true
 			local walk = hum.MoveDirection * hum.WalkSpeed
 			root.AssemblyLinearVelocity = Vector3.new(walk.X, math.min(v.Y, 0), walk.Z)
 		end
 		if not spinner and root.AssemblyAngularVelocity.Magnitude > 50 then
-			flung = true
+			flung_ = true
 			root.AssemblyAngularVelocity = Vector3.zero
 		end
 		if root.Position.Y < workspace.FallenPartsDestroyHeight + 50 then
-			flung = true
+			flung_ = true
 			moveBack(root)
 		end
 	end
 
-	-- sudden teleport by another script
 	if anti.bring and os.clock() > pauseUntil and not flying and tpSpeed == 0 and lastPos and safeCF then
 		local allowed = 30 + math.max(hum.WalkSpeed, root.AssemblyLinearVelocity.Magnitude) * dt * 3
 		if (root.Position - lastPos).Magnitude > allowed then
-			flung = true
+			flung_ = true
 			moveBack(root)
 		end
 	end
 
 	lastPos = root.Position
-	if not flung and hum.FloorMaterial ~= Enum.Material.Air and root.AssemblyLinearVelocity.Magnitude < hum.WalkSpeed * 1.5 + 10
+	if not flung_ and hum.FloorMaterial ~= Enum.Material.Air and root.AssemblyLinearVelocity.Magnitude < hum.WalkSpeed * 1.5 + 10
 		and root.AssemblyAngularVelocity.Magnitude < 10 then
 		safeCF = root.CFrame
 	end
 end)
 
--- anti fall damage
 local fallConn = RunService.Heartbeat:Connect(function()
 	if not anti.fall or flying then return end
 	local _, hum, root = getChar()
@@ -1101,7 +1129,6 @@ local fallConn = RunService.Heartbeat:Connect(function()
 	if root.Parent then root.AssemblyLinearVelocity = velocity end
 end)
 
--- anti afk: runs every time Roblox marks you idle
 local idleConn = player.Idled:Connect(function()
 	if not anti.afk then return end
 	local ok = pcall(function()
@@ -1181,6 +1208,18 @@ local textCommands = {
 	end,
 	prefix = setPrefix,
 	ucmd = function(page) openUcmd(page == "2" and 2 or 1) end,
+	fling = function(name)
+		if name == "" then
+			flingAll()
+			notify("Fling all")
+		else
+			if flingByName(name) then
+				notify("Fling " .. name)
+			else
+				notify("Player not found")
+			end
+		end
+	end,
 }
 
 local names = {
@@ -1190,6 +1229,7 @@ local names = {
 	"unfullbright", "day", "night", "fpsboost", "sit", "reset", "refresh", "equiptools",
 	"rejoin", "fps", "ping", "prefix", "cmdcount", "unhelp", "playerinfo", "unplayerinfo",
 	"antiall", "antifling", "antiafk", "antislap", "antiragdoll", "antikill", "antibring", "antifalldmg", "unantiall", "unantifling", "unantiafk", "unantislap", "unantiragdoll", "unantikill", "unantibring", "unantifalldmg",
+	"fling", "fg", "tf", "unfling",
 }
 
 local commands = {
@@ -1283,10 +1323,21 @@ local commands = {
 	playerinfo = showPlayerInfo,
 	unplayerinfo = hidePlayerInfo,
 	cmdcount = function() notify("Commands: " .. #names) end,
+	fg = function()
+		flingAll()
+		notify("Fling all")
+	end,
+	tf = function()
+		touchFling = not touchFling
+		notify("Touch fling " .. (touchFling and "ON" or "OFF"))
+	end,
+	unfling = function()
+		table.clear(flung)
+		notify("Fling reset")
+	end,
 }
 commands.help = commands.maincmd
 
--- ProximityPrompts
 local prompts = {}
 commands.prox = function()
 	for _, obj in workspace:GetDescendants() do
@@ -1302,7 +1353,6 @@ commands.unprox = function()
 	table.clear(prompts)
 end
 
--- Speedometer
 local speedConn = nil
 commands.spdmtr = function()
 	if speedConn then return end
@@ -1336,6 +1386,7 @@ gui.Destroying:Connect(function()
 	unfullbright()
 	hidePlayerInfo()
 	stopAnti()
+	if touchFlingConn then touchFlingConn:Disconnect() end
 end)
 
 -- ===== ANIMATION & INPUT =====
@@ -1453,7 +1504,7 @@ local usage = {
 	["goto"] = "(name)", tweengoto = "(name)", view = "(name)",
 	speed = "(number)", jump = "(number)", gravity = "(number)", tpwalk = "(number)",
 	spin = "(number)", fov = "(number)", zoom = "(number)", freecam = "(number)",
-	prefix = "(symbol)", ucmd = "(1 or 2)",
+	prefix = "(symbol)", ucmd = "(1 or 2)", fling = "(name)",
 }
 local hints, hintNames = {}, {}
 
@@ -1626,12 +1677,11 @@ UIS.InputEnded:Connect(function(i)
 	end
 end)
 
-print("Herobrine Admin (Shashlik-style commands) loaded!")
+print("Herobrine Admin (Client Fling) loaded!")
 
 -- ===== SETTINGS: DRAGGING, SEARCH, SAVING =====
 
 do
-	-- all notifications move together and keep their place
 	local notes = { [usedBox] = 40, [info] = 174 }
 	local welcomeBox = gui:FindFirstChild("HAWelcome")
 	if welcomeBox then notes[welcomeBox] = 72 end
@@ -1662,7 +1712,6 @@ do
 	end)
 	placeNotes()
 
-	-- apply transparency and corners instantly
 	local function applyLook()
 		GUI_ALPHA, CORNER = settings_.alpha, settings_.corner
 		for _, obj in gui:GetDescendants() do
@@ -1696,7 +1745,6 @@ do
 	end
 	row("Notify position", "TextButton", "Reset").Activated:Connect(resetNotes)
 
-	-- minimize button
 	local function addMinimize(window)
 		local full, small = window.Size, false
 		local button = make("TextButton", {
@@ -1714,7 +1762,6 @@ do
 	addMinimize(mainWindow)
 	addMinimize(settingsWindow)
 
-	-- command search
 	local list = mainWindow:FindFirstChildOfClass("ScrollingFrame")
 	list.Position, list.Size = UDim2.fromOffset(10, 58), UDim2.new(1, -16, 1, -66)
 	local search = make("TextBox", {
@@ -1751,7 +1798,6 @@ do
 		endConn:Disconnect()
 	end)
 
-	-- autosave and settings refresh
 	task.spawn(function()
 		while gui.Parent do
 			for key, button in antiButtons do button.Text = anti[key] and "ON" or "OFF" end
@@ -1824,8 +1870,6 @@ do
 		settings_.textSize = tonumber(sizeBox.Text) or settings_.textSize
 		applyStyle()
 	end)
-
-	-- ===== PLAYERS WINDOW (vigot) =====
 
 	local playersWindow = makeWindow("ViGot - Players", 240, 220)
 	rightSide(playersWindow)
@@ -1946,7 +1990,6 @@ do
 		holder.Position = UDim2.new(1, -8 + settings_.noteX, 0, 40 + settings_.noteY)
 	end)
 
-	-- window with a close button and a time bar
 	local function card(parent, width, height, title, message, duration)
 		local box = make("Frame", {
 			Size = UDim2.fromOffset(width, height), BackgroundColor3 = circle.BackgroundColor3,
@@ -1994,7 +2037,6 @@ do
 		table.sort(cards, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
 		for n = 1, #cards - 4 do cards[n]:Destroy() end
 
-		-- particles from the circle to the new notification
 		if settings_.particles then
 			local proxy = make("Frame", {
 				AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(200, 50),
@@ -2007,7 +2049,6 @@ do
 	notify = function(text) push("HA", text, 3) end
 	showCmd = function(message) push("CMD", "CMD | " .. message, 3) end
 
-	-- start window in the center
 	local executor = "Unknown"
 	pcall(function() executor = identifyexecutor() end)
 	local start = card(gui, 250, 128, "HA - Herobrine Admin", "", 10)
@@ -2017,794 +2058,14 @@ do
 		if child:IsA("TextLabel") and child.Text == "" then text = child end
 	end
 	local function fill(gameName)
-		text.Text = "Welcome The HA-Herobrine Admin Project, thank you for using"
-			.. "\nExecutor: " .. executor .. "\nUser: " .. player.Name .. "\nGame: " .. gameName
+		if text and text.Parent then
+			text.Text = "Welcome The HA-Herobrine\nClient Fling Admin\nGame: " .. tostring(gameName or game.Name) .. "\nExecutor: " .. executor
+		end
 	end
-	fill(game.Name)
 	task.spawn(function()
 		local ok, data = pcall(function()
 			return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
 		end)
-		if ok and data and data.Name and text.Parent then fill(data.Name) end
+		fill(ok and data and data.Name or game.Name)
 	end)
-
-	-- fonts (Aa button)
-	local fontNames = {
-		"Default", "Gotham", "GothamBold", "SourceSans", "Roboto", "RobotoMono", "Code", "Ubuntu",
-		"Nunito", "Oswald", "TitilliumWeb", "Michroma", "SciFi", "Arcade", "Cartoon", "Fantasy",
-		"Highway", "Antique", "Bangers", "FredokaOne", "Creepster", "SpecialElite", "PermanentMarker",
-	}
-	local function applyFont(obj)
-		if not (obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox")) then return end
-		if obj:GetAttribute("Sample") then return end
-		local base = obj:GetAttribute("BaseFont")
-		if not base then
-			base = obj.Font.Name
-			obj:SetAttribute("BaseFont", base)
-		end
-		pcall(function()
-			obj.Font = Enum.Font[table.find(fontNames, settings_.font, 2) and settings_.font or base]
-		end)
-	end
-	local function applyFonts()
-		for _, obj in gui:GetDescendants() do applyFont(obj) end
-	end
-	local fontConn = gui.DescendantAdded:Connect(function(obj) task.defer(applyFont, obj) end)
-
-	local fontWindow = makeWindow("Fonts Aa", 210, 220)
-	rightSide(fontWindow)
-	table.insert(sideWindows, fontWindow)
-	local fontList = makeScroll(fontWindow)
-	for n, name in fontNames do
-		local button = make("TextButton", {
-			Size = UDim2.new(1, -10, 0, 24), LayoutOrder = n, BackgroundColor3 = DARK_GRAY,
-			TextColor3 = WHITE, TextSize = 13, Text = "Aa  " .. name,
-		}, fontList)
-		button:SetAttribute("Sample", true)
-		pcall(function() button.Font = Enum.Font[name == "Default" and "SourceSans" or name] end)
-		style(button, UDim.new(0, CORNER))
-		button.Activated:Connect(function()
-			settings_.font = name == "Default" and "" or name
-			applyFonts()
-		end)
-	end
-	local aa = make("TextButton", {
-		Position = UDim2.new(1, -50, 0, 0), Size = UDim2.fromOffset(24, 22),
-		BackgroundTransparency = 1, Text = "Aa", TextColor3 = WHITE, TextSize = 11, ZIndex = 2,
-	}, start)
-	aa.Activated:Connect(function()
-		start:Destroy() -- the start window would cover the font list
-		openWindow(fontWindow)
-	end)
-	row("Font", "TextButton", "Aa").Activated:Connect(function() openWindow(fontWindow) end)
-	commands.fonts = function() openWindow(fontWindow) end
-	table.insert(names, "fonts")
-	applyFonts()
-
-	local lastFont = settings_.font
-	task.spawn(function()
-		while gui.Parent do
-			if settings_.font ~= lastFont then
-				lastFont = settings_.font
-				applyFonts()
-			end
-			task.wait(1)
-		end
-	end)
-
-	gui.Destroying:Connect(function()
-		moveConn:Disconnect()
-		endConn:Disconnect()
-		placeConn:Disconnect()
-		fontConn:Disconnect()
-	end)
-end
-
--- ===== FREECAM, SERVERHOP, CHECKP, MENU =====
-
-do
-	local function addCommand(name, list, action)
-		list[name] = action
-		table.insert(names, name)
-		make("TextLabel", {
-			Size = UDim2.new(1, -10, 0, 22), LayoutOrder = 500 + #names,
-			BackgroundTransparency = 1, Text = name, TextColor3 = WHITE, TextSize = 12,
-			TextXAlignment = Enum.TextXAlignment.Left,
-		}, mainWindow:FindFirstChildOfClass("ScrollingFrame"))
-	end
-
-	-- fly: typing it again turns it off
-	commands.fly = function()
-		if isShown(flyButton) then commands.unfly() else appear(flyButton) end
-	end
-
-	-- freecam
-	local free = nil
-	local function stopFreecam()
-		if not free then return end
-		local f = free
-		free = nil
-		f.step:Disconnect()
-		f.look:Disconnect()
-		if f.root.Parent then f.root.Anchored = f.anchored end
-		local camera = workspace.CurrentCamera
-		camera.CameraType = Enum.CameraType.Custom
-		local _, hum = getChar()
-		if hum then camera.CameraSubject = hum end
-		UIS.MouseBehavior = Enum.MouseBehavior.Default
-	end
-
-	local function startFreecam(speed)
-		stopFreecam()
-		stopFly()
-		local _, _, root = getChar()
-		if not root then return end
-		local controls = require(player.PlayerScripts:WaitForChild("PlayerModule")):GetControls()
-		local camera = workspace.CurrentCamera
-		local position = camera.CFrame.Position
-		local pitch, yaw = camera.CFrame:ToOrientation()
-		local anchored = root.Anchored
-		root.Anchored = true
-		camera.CameraType = Enum.CameraType.Scriptable
-		local look = UIS.InputChanged:Connect(function(i, processed)
-			local mouse = i.UserInputType == Enum.UserInputType.MouseMovement
-				and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
-			if mouse or (i.UserInputType == Enum.UserInputType.Touch and not processed) then
-				yaw -= i.Delta.X * 0.005
-				pitch = math.clamp(pitch - i.Delta.Y * 0.005, -1.5, 1.5)
-			end
-		end)
-		local step = RunService.RenderStepped:Connect(function(dt)
-			UIS.MouseBehavior = UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
-				and Enum.MouseBehavior.LockCurrentPosition or Enum.MouseBehavior.Default
-			local turn = CFrame.fromOrientation(pitch, yaw, 0)
-			local move = controls:GetMoveVector()
-			local up = 0
-			if not UIS:GetFocusedTextBox() then
-				up = (UIS:IsKeyDown(Enum.KeyCode.E) and 1 or 0) - (UIS:IsKeyDown(Enum.KeyCode.Q) and 1 or 0)
-			end
-			position += (turn.RightVector * move.X - turn.LookVector * move.Z + Vector3.yAxis * up) * speed * dt
-			camera.CameraType = Enum.CameraType.Scriptable
-			camera.CFrame = CFrame.new(position) * turn
-		end)
-		free = { step = step, look = look, root = root, anchored = anchored }
-	end
-
-	addCommand("freecam", textCommands, function(value)
-		local speed = tonumber(value)
-		if free and not speed then stopFreecam() else startFreecam(math.clamp(speed or 50, 1, 1000)) end
-	end)
-	addCommand("unfreecam", commands, stopFreecam)
-	local removingConn = player.CharacterRemoving:Connect(stopFreecam)
-
-	-- serverhop: the server with the fewest players
-	addCommand("serverhop", commands, function()
-		task.spawn(function()
-			local ok, best = pcall(function()
-				local url = "https://games.roblox.com/v1/games/" .. game.PlaceId
-					.. "/servers/Public?sortOrder=Asc&limit=100"
-				local found = nil
-				for _, server in HttpService:JSONDecode(game:HttpGet(url)).data do
-					if server.id ~= game.JobId and server.playing and server.playing < server.maxPlayers
-						and (not found or server.playing < found.playing) then
-						found = server
-					end
-				end
-				return found
-			end)
-			if not ok then return notify("Serverhop is not available") end
-			if not best then return notify("No other servers") end
-			notify("Joining server, players: " .. best.playing)
-			TeleportService:TeleportToPlaceInstance(game.PlaceId, best.id, player)
-		end)
-	end)
-
-	-- checkp: respawn where you used the command
-	local checkpoint = nil
-	addCommand("checkp", commands, function()
-		local _, _, root = getChar()
-		if not root then return end
-		checkpoint = root.CFrame
-		notify("Checkpoint saved")
-	end)
-	addCommand("uncheckp", commands, function()
-		checkpoint = nil
-		notify("Checkpoint removed")
-	end)
-	local checkConn = player.CharacterAdded:Connect(function(char)
-		if not checkpoint or not char:WaitForChild("HumanoidRootPart", 10) then return end
-		task.wait(0.6)
-		if checkpoint and char.Parent then
-			allowTeleport()
-			char:PivotTo(checkpoint)
-		end
-	end)
-
-	-- ===== SETTINGS MENU =====
-	local menu = makeWindow("HA Manage settings", 320, 240)
-	menu.Name = "HAMenu"
-	rightSide(menu)
-	table.insert(sideWindows, menu)
-
-	local pages, tabButtons = {}, {}
-	local function openTab(name)
-		for key, page in pages do
-			page.Visible = key == name
-			tabButtons[key].BackgroundColor3 = key == name and Color3.fromRGB(100, 100, 100) or DARK_GRAY
-		end
-	end
-	for n, name in { "General", "Look", "Binds" } do
-		local tab = make("TextButton", {
-			Position = UDim2.fromOffset(8, 34 + (n - 1) * 34), Size = UDim2.fromOffset(70, 28),
-			BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 11, Text = name,
-		}, menu)
-		style(tab, UDim.new(0, CORNER))
-		local page = makeScroll(menu)
-		page.Position, page.Size = UDim2.fromOffset(86, 34), UDim2.new(1, -92, 1, -40)
-		page.Visible = false
-		pages[name], tabButtons[name] = page, tab
-		tab.Activated:Connect(function() openTab(name) end)
-	end
-
-	-- move rows from the old settings window into tabs
-	local places = {
-		["Prefix"] = "General", ["Auto clear input"] = "General", ["Notifications"] = "General",
-		["Notify position"] = "General", ["Autostart"] = "General", ["All settings"] = "General",
-		["User"] = "General", ["Game"] = "General", ["FPS"] = "General", ["Ping"] = "General", ["Players"] = "General",
-		["Particles"] = "Look", ["Color"] = "Look", ["Transparency %"] = "Look", ["Corner size"] = "Look",
-		["Text size (-2..4)"] = "Look", ["Font"] = "Look",
-	}
-	for _, holder in settingsList:GetChildren() do
-		if holder:IsA("Frame") then
-			local label = holder:FindFirstChildOfClass("TextLabel")
-			local page = label and pages[places[label.Text]]
-			if page then holder.Parent = page end
-		end
-	end
-
-	-- binds: a key or an on-screen button
-	local keyBox = row("Key (empty = button)", "TextBox", "")
-	local commandBox = row("Command", "TextBox", "")
-	local addButton = row("Bind", "TextButton", "Add")
-	for _, control in { keyBox, commandBox, addButton } do control.Parent.Parent = pages["Binds"] end
-	keyBox.ClearTextOnFocus, commandBox.ClearTextOnFocus = false, false
-
-	local bindRows, screenButtons = {}, {}
-	local function rebuildBinds()
-		for _, obj in bindRows do obj:Destroy() end
-		for _, obj in screenButtons do obj:Destroy() end
-		table.clear(bindRows)
-		table.clear(screenButtons)
-		local buttons = 0
-		for n, bind in settings_.binds do
-			local remove = row((bind.key == "" and "button" or bind.key) .. ": " .. bind.command, "TextButton", "X")
-			remove.Parent.Parent = pages["Binds"]
-			table.insert(bindRows, remove.Parent)
-			remove.Activated:Connect(function()
-				table.remove(settings_.binds, n)
-				rebuildBinds()
-			end)
-			if bind.key == "" then
-				local b = make("TextButton", {
-					AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -56, 0.4, buttons * 34),
-					Size = UDim2.fromOffset(70, 30), BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE,
-					TextSize = 11, Text = bind.command, TextTruncate = Enum.TextTruncate.AtEnd,
-				}, gui)
-				style(b, UDim.new(0, CORNER))
-				b.Activated:Connect(function() run(bind.command) end)
-				table.insert(screenButtons, b)
-				buttons += 1
-			end
-		end
-	end
-	addButton.Activated:Connect(function()
-		local command = commandBox.Text:match("^%s*(.-)%s*$")
-		if command == "" then return notify("Write a command") end
-		table.insert(settings_.binds, { key = keyBox.Text:gsub("%s", ""):lower(), command = command })
-		keyBox.Text, commandBox.Text = "", ""
-		rebuildBinds()
-	end)
-	local keyConn = UIS.InputBegan:Connect(function(i, processed)
-		if processed or i.UserInputType ~= Enum.UserInputType.Keyboard then return end
-		for _, bind in settings_.binds do
-			if bind.key == i.KeyCode.Name:lower() then run(bind.command) end
-		end
-	end)
-	rebuildBinds()
-
-	for _, window in sideWindows do window.BackgroundColor3 = circle.BackgroundColor3 end
-
-	commands.settings = function() openWindow(menu) end
-	openTab("General")
-
-
-	gui.Destroying:Connect(function()
-		stopFreecam()
-		removingConn:Disconnect()
-		checkConn:Disconnect()
-		keyConn:Disconnect()
-	end)
-end
-
--- ===== ARGUMENT HINTS IN THE COMMAND LIST =====
-
-for _, label in mainWindow:FindFirstChildOfClass("ScrollingFrame"):GetChildren() do
-	if not label:IsA("TextLabel") or label.Text:find("=") then continue end
-	if label.Text == "vigot (players)" then
-		label.Text = "vigot"
-		continue
-	end
-	local parts = label.Text:split(" / ")
-	for n, part in parts do
-		local name, rest = part:match("^(%a+)(.*)$")
-		if name and usage[name] and (rest == "" or rest == " N" or rest == " name" or rest == " symbol") then
-			parts[n] = name .. " " .. usage[name]
-		end
-	end
-	label.Text = table.concat(parts, " / ")
-end
-
--- ===== ALIASES, "DID YOU MEAN", NAMELESS-STYLE SETTINGS =====
-
-do
-	local lastText = ""
-	local runCommand = run
-
-	-- Levenshtein distance between two words
-	local function distance(a, b)
-		local prev = {}
-		for j = 0, #b do prev[j] = j end
-		for i = 1, #a do
-			local cur = { [0] = i }
-			for j = 1, #b do
-				local cost = a:byte(i) == b:byte(j) and 0 or 1
-				cur[j] = math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
-			end
-			prev = cur
-		end
-		return prev[#b]
-	end
-
-	local function closest(word)
-		local best, bestScore = nil, math.min(3, math.max(1, #word // 3)) + 1
-		for _, name in names do
-			local score = distance(word, name)
-			if score < bestScore then best, bestScore = name, score end
-		end
-		return best
-	end
-
-	run = function(text)
-		local clean = text:match("^%s*(.-)%s*$")
-		if clean:sub(1, 1) == settings_.prefix then clean = clean:sub(2) end
-		local head, rest = clean:match("^(%S+)%s*(.*)$")
-		if not head then return runCommand(text) end
-		head = head:lower()
-
-		if head == "alias" then
-			local short, command = rest:match("^(%a+)%s+(.+)$")
-			if not short then return notify("Use: alias (short) (command)") end
-			short = short:lower()
-			if table.find(names, short) then return notify(short .. " is already a command") end
-			settings_.aliases[short] = command
-			notify("Alias added: " .. short .. " = " .. command)
-			return
-		elseif head == "unalias" then
-			settings_.aliases[rest:lower()] = nil
-			return notify("Alias removed: " .. rest:lower())
-		end
-
-		local full = settings_.aliases[head]
-		if full then clean = rest == "" and full or (full .. " " .. rest) end
-		lastText = clean
-		return runCommand(clean)
-	end
-
-	-- popup in the middle of the screen
-	local popup = makeWindow("Command not found", 270, 160)
-	local title = popup:FindFirstChildOfClass("TextLabel")
-	popup.BackgroundColor3 = circle.BackgroundColor3
-	local message = make("TextLabel", {
-		Position = UDim2.fromOffset(10, 34), Size = UDim2.new(1, -20, 0, 30), BackgroundTransparency = 1,
-		TextColor3 = WHITE, TextSize = 12, TextWrapped = true, Text = "",
-	}, popup)
-	local box = make("TextBox", {
-		Position = UDim2.fromOffset(10, 70), Size = UDim2.new(1, -20, 0, 30), BackgroundColor3 = DARK_GRAY,
-		TextColor3 = WHITE, TextSize = 13, Text = "", PlaceholderText = "Type the command again",
-		ClearTextOnFocus = false,
-	}, popup)
-	style(box, UDim.new(0, CORNER))
-	local function popupButton(text, x)
-		local button = make("TextButton", {
-			Position = UDim2.new(x, x == 0 and 10 or 4, 0, 112), Size = UDim2.new(0.5, -14, 0, 32),
-			BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 12, Text = text,
-		}, popup)
-		style(button, UDim.new(0, CORNER))
-		return button
-	end
-
-	local function submit()
-		local text = box.Text
-		vanish(popup)
-		if text:match("%S") then run(text) end
-	end
-	popupButton("Run command", 0).Activated:Connect(submit)
-	popupButton("Cancel", 0.5).Activated:Connect(function() vanish(popup) end)
-	box.FocusLost:Connect(function(enter)
-		if enter then submit() end
-	end)
-
-	showError = function()
-		local word, rest = lastText:match("^(%S+)%s*(.*)$")
-		word = word and word:lower() or ""
-		local guess = word ~= "" and not table.find(names, word) and closest(word)
-		if guess then
-			title.Text = "Did you mean?"
-			message.Text = "Did you mean CMD " .. guess .. "?"
-			box.Text = rest == "" and guess or (guess .. " " .. rest)
-		elseif table.find(names, word) then
-			title.Text = "Check the value"
-			message.Text = "Add a number or name after " .. word .. "."
-			box.Text = lastText
-		else
-			title.Text = "Command not found"
-			message.Text = "CMD | Error incorrect command. Type it again."
-			box.Text = lastText
-		end
-		stopEffect(popup)
-		popup.Visible = false
-		appear(popup)
-	end
-
-	for _, name in { "alias", "unalias" } do
-		make("TextLabel", {
-			Size = UDim2.new(1, -10, 0, 22), LayoutOrder = 900, BackgroundTransparency = 1,
-			Text = name == "alias" and "alias (short) (command)" or "unalias (short)",
-			TextColor3 = WHITE, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
-		}, mainWindow:FindFirstChildOfClass("ScrollingFrame"))
-	end
-
-	-- settings window in Nameless style: title line, section headers, switches, minimize
-	local menu = gui:FindFirstChild("HAMenu")
-	make("Frame", {
-		Position = UDim2.fromOffset(0, 30), Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = WHITE, BackgroundTransparency = 0.7, BorderSizePixel = 0,
-	}, menu)
-
-	local function section(sample, text, order)
-		for _, obj in menu:GetDescendants() do
-			if obj:IsA("TextLabel") and obj.Text == sample then
-				make("TextLabel", {
-					Size = UDim2.new(1, -10, 0, 18), LayoutOrder = order, BackgroundTransparency = 1,
-					Text = text, TextColor3 = Color3.fromRGB(150, 150, 150), TextSize = 11,
-					Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
-				}, obj.Parent.Parent)
-				return
-			end
-		end
-	end
-	section("User", "INFORMATION", -6)
-	section("Prefix", "ADMIN", 0)
-	section("Color", "APPEARANCE", 0)
-
-	local function makeSwitch(button)
-		button.TextTransparency = 1
-		button.Position, button.Size = UDim2.new(1, -44, 0.5, -9), UDim2.fromOffset(42, 18)
-		local knob = make("Frame", {
-			Size = UDim2.fromOffset(16, 12), BackgroundColor3 = WHITE, BorderSizePixel = 0,
-		}, button)
-		make("UICorner", { CornerRadius = UDim.new(0, 2) }, knob)
-		local function refresh()
-			local on = button.Text == "ON"
-			knob.Position = UDim2.fromOffset(on and 23 or 3, 3)
-			button.BackgroundColor3 = on and Color3.fromRGB(40, 140, 80) or DARK_GRAY
-		end
-		button:GetPropertyChangedSignal("Text"):Connect(refresh)
-		refresh()
-	end
-	for _, obj in menu:GetDescendants() do
-		if obj:IsA("TextButton") and (obj.Text == "ON" or obj.Text == "OFF") then makeSwitch(obj) end
-	end
-
-	local full, small, hidden = menu.Size, false, {}
-	local minimize = make("TextButton", {
-		Position = UDim2.new(1, -54, 0, 2), Size = UDim2.fromOffset(24, 26),
-		BackgroundTransparency = 1, Text = "_", TextColor3 = WHITE, TextSize = 14, ZIndex = 2,
-	}, menu)
-	minimize.Activated:Connect(function()
-		small = not small
-		if small then
-			for _, child in menu:GetChildren() do
-				if child:IsA("GuiObject") and child.Visible and child.Position.Y.Offset >= 30 then
-					child.Visible = false
-					table.insert(hidden, child)
-				end
-			end
-		else
-			for _, child in hidden do child.Visible = true end
-			table.clear(hidden)
-		end
-		menu.Size = small and UDim2.fromOffset(full.X.Offset, 30) or full
-	end)
-end
-
--- ===== MAIN ADMIN: TP TOOL AND UCMD SHORTCUTS =====
-
-do
-	-- the TP tool from link 2 (tpl), started from the main admin
-	commands.tptool = function()
-		notify(url2.tpl())
-	end
-	commands.uc1 = function() openUcmd(1) end
-	commands.uc2 = function() openUcmd(2) end
-	for _, name in { "tptool", "uc1", "uc2", "ucmd1", "ucmd2" } do
-		table.insert(names, name)
-	end
-	make("TextLabel", {
-		Size = UDim2.new(1, -10, 0, 22), LayoutOrder = 800, BackgroundTransparency = 1,
-		Text = "tptool", TextColor3 = WHITE, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
-	}, mainWindow:FindFirstChildOfClass("ScrollingFrame"))
-end
-
--- ===== WAYPOINTS, UNALL, ANTIVOID =====
-
-do
-	local function addCommand(name, list, action, shown)
-		list[name] = action
-		table.insert(names, name)
-		make("TextLabel", {
-			Size = UDim2.new(1, -10, 0, 22), LayoutOrder = 850, BackgroundTransparency = 1,
-			Text = shown or name, TextColor3 = WHITE, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
-		}, mainWindow:FindFirstChildOfClass("ScrollingFrame"))
-	end
-
-	-- waypoints (kept until the script is closed)
-	local waypoints = {}
-	addCommand("waypoint", textCommands, function(name)
-		local _, _, root = getChar()
-		if not root then return end
-		if name == "" then return notify("Use: waypoint (name)") end
-		waypoints[name] = root.CFrame
-		notify("Waypoint saved: " .. name)
-	end, "waypoint (name)")
-	addCommand("gotowaypoint", textCommands, function(name)
-		local char = getChar()
-		if not char or not waypoints[name] then return notify("No waypoint: " .. name) end
-		allowTeleport()
-		char:PivotTo(waypoints[name])
-	end, "gotowaypoint (name)")
-	addCommand("delwaypoint", textCommands, function(name)
-		waypoints[name] = nil
-		notify("Waypoint removed: " .. name)
-	end, "delwaypoint (name)")
-	addCommand("waypoints", commands, function()
-		local list = {}
-		for name in waypoints do table.insert(list, name) end
-		notify(#list > 0 and table.concat(list, ", ") or "No waypoints yet")
-	end)
-
-	-- antivoid: back to the last ground you stood on
-	local antiVoid, ground = false, nil
-	local voidConn = RunService.Heartbeat:Connect(function()
-		local _, hum, root = getChar()
-		if not (antiVoid and hum and root) then return end
-		local height = workspace.FallenPartsDestroyHeight
-		if height ~= height then height = -500 end -- some scripts set it to NaN
-		if root.Position.Y < height + 60 and ground then
-			allowTeleport()
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.CFrame = ground + Vector3.new(0, 3, 0)
-		elseif hum.FloorMaterial ~= Enum.Material.Air then
-			ground = root.CFrame
-		end
-	end)
-	local voidRespawn = player.CharacterAdded:Connect(function() ground = nil end)
-	addCommand("antivoid", commands, function() antiVoid = true end)
-	addCommand("unantivoid", commands, function() antiVoid = false end)
-
-	-- unall: switch everything off
-	local startGravity = workspace.Gravity
-	addCommand("unall", commands, function()
-		for name, action in commands do
-			if name:sub(1, 2) == "un" and name ~= "unall" and name ~= "unhelp" then
-				pcall(action)
-			end
-		end
-		antiVoid = false
-		workspace.Gravity = startGravity
-		wantedSpeed, wantedJump = nil, nil
-		local _, hum = getChar()
-		if hum then
-			local starter = game:GetService("StarterPlayer")
-			hum.WalkSpeed = starter.CharacterWalkSpeed
-			hum.JumpPower = starter.CharacterJumpPower
-		end
-		notify("Everything is off")
-	end)
-
-	gui.Destroying:Connect(function()
-		voidConn:Disconnect()
-		voidRespawn:Disconnect()
-	end)
-end
-
--- ===== SHORT VERSIONS OF ALL COMMANDS =====
-
-do
-	local short = {
-		antifling = "afling anf", antiafk = "aafk afk", antislap = "aslap ans", antiragdoll = "aragdoll anr",
-		antikill = "akill ank", antibring = "abring anb", antifalldmg = "afall anfd", antiall = "aall ana",
-		antivoid = "avoid anv", fly = "fl", noclip = "nc ncl", speed = "ws spd", jump = "jp jmp",
-		gravity = "grav gr", tpwalk = "tpw", spin = "sp", infjump = "ij", ["goto"] = "tp gt",
-		tweengoto = "ttp tg", view = "vw", tocam = "tc", fov = "fv", zoom = "zm", fullbright = "fb",
-		day = "dy", night = "nt", fpsboost = "fpsb", sit = "st", reset = "rs", refresh = "re ref",
-		equiptools = "et", rejoin = "rj", fps = "fp", ping = "pg", prefix = "pf", cmdcount = "cc",
-		playerinfo = "hp pi", prox = "px", spdmtr = "sm", help = "hl", maincmd = "mc", cmdmn1 = "c1",
-		cmdmn2 = "c2", ucmd = "uc", tptool = "tpt", freecam = "fc", serverhop = "shop sh",
-		checkp = "cp", waypoint = "wp", gotowaypoint = "gwp", delwaypoint = "dwp", waypoints = "wps",
-		unall = "ua", settings = "set cfg", vigot = "vg", fonts = "aa", serverinfo = "si", age = "ag",
-		exit = "ex", resetnotify = "rn", alias = "al", unalias = "ual",
-	}
-	-- "un" versions: antifling -> unafling, unanf
-	for name, list in table.clone(short) do
-		if table.find(names, "un" .. name) then
-			short["un" .. name] = "un" .. list:gsub(" ", " un")
-		end
-	end
-
-	for name, list in short do
-		for alias in list:gmatch("%a+%d?") do
-			if not table.find(names, alias) and (aliases[alias] == nil or aliases[alias] == name) then
-				aliases[alias] = name
-				shortNames[name] = shortNames[name] or alias
-			end
-		end
-	end
-
-	-- show the short versions in the command list
-	for _, label in mainWindow:FindFirstChildOfClass("ScrollingFrame"):GetChildren() do
-		if not label:IsA("TextLabel") or label.Text:find("=") then continue end
-		local found = {}
-		local first = label.Text:match("^(%a+%d?)")
-		if first and short[first:lower()] then
-			for alias in short[first:lower()]:gmatch("%S+") do
-				if aliases[alias] == first:lower() then table.insert(found, alias) end
-			end
-		end
-		if #found > 0 then
-			label.Text ..= "  [" .. table.concat(found, ", ") .. "]"
-			label.TextWrapped = true
-			label.AutomaticSize = Enum.AutomaticSize.Y
-		end
-	end
-end
-
--- ===== XRAY =====
-
-do
-	local xrayParts, xrayConn = {}, nil
-
-	local function fade(obj)
-		if not obj:IsA("BasePart") then return end
-		local model = obj:FindFirstAncestorOfClass("Model")
-		if model and model:FindFirstChildOfClass("Humanoid") then return end
-		xrayParts[obj] = true
-		obj.LocalTransparencyModifier = 0.6
-	end
-
-	local function unxray()
-		if xrayConn then xrayConn:Disconnect() end
-		xrayConn = nil
-		for part in xrayParts do part.LocalTransparencyModifier = 0 end
-		table.clear(xrayParts)
-	end
-
-	commands.xray = function()
-		unxray()
-		for _, obj in workspace:GetDescendants() do fade(obj) end
-		xrayConn = workspace.DescendantAdded:Connect(fade)
-	end
-	commands.unxray = unxray
-	aliases.xr, aliases.unxr = "xray", "unxray"
-	shortNames.xray, shortNames.unxray = "xr", "unxr"
-	table.insert(names, "xray")
-	table.insert(names, "unxray")
-	make("TextLabel", {
-		Size = UDim2.new(1, -10, 0, 22), LayoutOrder = 860, BackgroundTransparency = 1,
-		Text = "xray / unxray  [xr, unxr]", TextColor3 = WHITE, TextSize = 12,
-		TextXAlignment = Enum.TextXAlignment.Left,
-	}, mainWindow:FindFirstChildOfClass("ScrollingFrame"))
-
-	gui.Destroying:Connect(unxray)
-end
-
--- ===== FLING AND TOUCHFLING (run by the server script of your game) =====
-
-do
-	local function send(command, name)
-		local remote = game:GetService("ReplicatedStorage"):FindFirstChild("HA_Mod")
-		if not remote then return notify("Works only in a game with the HA server script") end
-		remote:FireServer(command, name)
-	end
-
-	-- window with a Fling / Off Fling button for every player
-	local flingWindow = makeWindow("HA Fling", 250, 240)
-	flingWindow.BackgroundColor3 = circle.BackgroundColor3
-	rightSide(flingWindow)
-	table.insert(sideWindows, flingWindow)
-	local flingList = makeScroll(flingWindow)
-	local active = {} -- [name] = true while flinging
-
-	local function rebuild(leaving)
-		for _, child in flingList:GetChildren() do
-			if child:IsA("Frame") then child:Destroy() end
-		end
-		for _, other in Players:GetPlayers() do
-			if other == player or other == leaving then continue end
-			local key = other.Name:lower()
-			local line = make("Frame", { Size = UDim2.new(1, -10, 0, 28), BackgroundTransparency = 1 }, flingList)
-			make("TextLabel", {
-				Size = UDim2.new(1, -92, 1, 0), BackgroundTransparency = 1, Text = other.DisplayName,
-				TextColor3 = WHITE, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-			}, line)
-			local button = make("TextButton", {
-				Position = UDim2.new(1, -86, 0, 2), Size = UDim2.fromOffset(84, 24),
-				BackgroundColor3 = DARK_GRAY, TextColor3 = WHITE, TextSize = 12,
-				Text = active[key] and "Off Fling" or "Fling",
-			}, line)
-			style(button, UDim.new(0, CORNER))
-			button.Activated:Connect(function()
-				active[key] = not active[key] or nil
-				send(active[key] and "loopfling" or "unfling", key)
-				rebuild()
-			end)
-		end
-	end
-
-	local function openFling()
-		rebuild()
-		openWindow(flingWindow)
-	end
-
-	local listener = nil
-	task.spawn(function()
-		local remote = game:GetService("ReplicatedStorage"):WaitForChild("HA_Mod", 10)
-		if not (remote and gui.Parent) then return end
-		listener = remote.OnClientEvent:Connect(function(state, name)
-			if state == "off" then
-				active[name] = nil
-				rebuild()
-			end
-		end)
-	end)
-	local addedConn = Players.PlayerAdded:Connect(function() rebuild() end)
-	local removingConn = Players.PlayerRemoving:Connect(function(other)
-		active[other.Name:lower()] = nil
-		rebuild(other)
-	end)
-	gui.Destroying:Connect(function()
-		for name in active do send("unfling", name) end
-		if listener then listener:Disconnect() end
-		addedConn:Disconnect()
-		removingConn:Disconnect()
-	end)
-
-	-- "fg" opens the window, "fg name" flings once
-	textCommands.fling = function(name)
-		if name == "" then openFling() else send("fling", name) end
-	end
-	commands.touchfling = function() send("touchfling", "") end
-	aliases.fg, aliases.tf = "fling", "touchfling"
-	shortNames.fling, shortNames.touchfling = "fg", "tf"
-	usage.fling = "(name)"
-
-	for order, text in { "fling (name)  [fg]", "touchfling  [tf]" } do
-		make("TextLabel", {
-			Size = UDim2.new(1, -10, 0, 22), LayoutOrder = 860 + order, BackgroundTransparency = 1,
-			Text = text, TextColor3 = WHITE, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left,
-		}, mainWindow:FindFirstChildOfClass("ScrollingFrame"))
-	end
-	table.insert(names, "fling")
-	table.insert(names, "touchfling")
 end
